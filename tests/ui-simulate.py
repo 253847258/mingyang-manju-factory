@@ -1138,7 +1138,10 @@ def run_all():
             page.wait_for_timeout(700)
         ok("空白框选可多选卡片（拖框覆盖全部卡片）", marq_ok, marq_info)
 
-        # 成组
+        # 成组：先 Ctrl+A 数据级全选（拖框只覆盖视口内，96 位演员在缩放下会有漏选）
+        page.keyboard.press("Control+a")
+        page.wait_for_timeout(500)
+        n_sel = len(dbg()["selection"])
         g_before = dbg()["groups"]
         page.locator(".ac-toolbar button", has_text="🗂 成组").first.click()
         page.wait_for_timeout(1800)
@@ -1327,7 +1330,13 @@ def run_all():
         page.keyboard.press("Escape")
         page.keyboard.press("f")
         page.wait_for_timeout(900)
-        its = items("actor")
+        # 先适应窗口：成组后视图可能停在 100%，端口坐标落在画布外（实测 y=-3189 拖不出弹窗）
+        page.keyboard.press("f")
+        page.wait_for_timeout(900)
+        _b = cvbox()
+        its = [i for i in items("actor")
+               if _b["x"] + 4 < i["rightPort"]["x"] < _b["x"] + _b["width"] - 4
+               and _b["y"] + 4 < i["rightPort"]["y"] < _b["y"] + _b["height"] - 4]
         a = its[0] if its else None
         b = its[1] if len(its) > 1 else None
         links_before = dbg()["links"]
