@@ -8,6 +8,7 @@
 //   · 同一镜头多次失败只算一次（重排时按 shot_id 去重）
 //   · 错误文本归一化（去掉 id/时间/数字），用于归类 Top N
 import { all } from './db.js';
+import { imageReachable } from './backend-health.js';
 import { loadConfig } from './config.js';
 
 const KIND_LABEL = { keyframe: '关键帧', video: '视频' };
@@ -29,6 +30,8 @@ export function failureDigest({ scriptId = null, kind = null, limit = 10 } = {})
   if (kind) { where.push('r.kind=?'); params.push(kind); }
   // 只看「最新一次仍是失败」的镜头：失败后已经补成功的，不算未解决
   where.push('r.rowid = (SELECT MAX(x.rowid) FROM shot_renders x WHERE x.shot_id=r.shot_id AND x.kind=r.kind)');
+  // 孤儿失败（镜头已被删/重生成）不算待办：它们没有可重排的对象
+  where.push('EXISTS (SELECT 1 FROM shots s WHERE s.id=r.shot_id)');
   const rows = all(`SELECT r.id, r.script_id, r.episode_id, r.shot_id, r.kind, r.backend, r.model, r.error, r.created_at,
                            e.code AS episode_code
                     FROM shot_renders r LEFT JOIN script_episodes e ON e.id=r.episode_id
@@ -48,9 +51,16 @@ export function failureDigest({ scriptId = null, kind = null, limit = 10 } = {})
     shots.add(r.shot_id);
   }
   const top = (obj) => Object.entries(obj).sort((a, b) => b[1] - a[1]).slice(0, limit).map(([key, count]) => ({ key, count }));
+  const orphanWhere = ["status='error'", 'EXISTS (SELECT 1 FROM shots s WHERE s.id=shot_renders.shot_id) = 0'];
+  const orphanParams = [];
+  if (scriptId) { orphanWhere.push('script_id=?'); orphanParams.push(scriptId); }
+  if (kind) { orphanWhere.push('kind=?'); orphanParams.push(kind); }
+  const orphaned = all(`SELECT COUNT(*) AS n FROM shot_renders WHERE ${orphanWhere.join(' AND ')}`, ...orphanParams)[0]?.n || 0;
+
   return {
     ok: true, scriptId, kind,
     total: rows.length,
+    orphaned,
     uniqueShots: shots.size,
     byKind: top(byKind),
     byBackend: top(byBackend),
@@ -84,6 +94,7 @@ export async function retryFailures({ scriptId = null, kind = 'keyframe', limit 
   if (scriptId) { where.push('script_id=?'); params.push(scriptId); }
   where.push('shot_id NOT IN (SELECT x.shot_id FROM shot_renders x WHERE x.kind=? AND x.status=\'done\')');
   params.push(kind);
+  where.push('EXISTS (SELECT 1 FROM shots s WHERE s.id=shot_renders.shot_id)');
   const rows = all(`SELECT shot_id, script_id, episode_id, COALESCE(picked,0) AS picked FROM shot_renders
                     WHERE ${where.join(' AND ')} ORDER BY rowid DESC`, ...params);
 
@@ -114,6 +125,19 @@ export async function retryFailures({ scriptId = null, kind = 'keyframe', limit 
   const picked = jobs.slice(0, limit);
   if (dryRun || !picked.length) {
     return { ok: true, kind, dryRun: true, planned: picked.length, shots: picked.reduce((n, j) => n + j.shotIds.length, 0), jobs: picked, blocked };
+  }
+
+  // 前置闸门：出图后端不通就别提交（否则只是把失败记录再刷一遍）
+  if (kind === 'keyframe' && !force) {
+    const health = await imageReachable();
+    if (!health.reachable) {
+      return {
+        ok: true, kind, dryRun: false, planned: 0, blocked,
+        paused: true,
+        reason: `出图后端不可达（${health.detail.url || '未配置地址'}）：${health.detail.error || '连接失败'}；恢复后再重排，或 force:true 强制提交`,
+        results: [],
+      };
+    }
   }
 
   const base = selfBase();

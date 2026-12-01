@@ -39,10 +39,13 @@ err('RD-O2', 'EP-O1', 'SH-O1', 'keyframe', 'generic-http', 'HTTP 500: upstream t
 err('RD-O3', 'EP-O1', 'SH-O2', 'keyframe', 'placeholder', 'ENOENT: missing font /fonts/Arial-1.ttf');
 err('RD-O4', 'EP-O2', 'SH-O3', 'video', 'generic-http', 'quota exceeded: 429');
 err('RD-O5', 'EP-O3', 'SH-O4', 'keyframe', 'generic-http', 'HTTP 502 bad gateway');
+// 幽灵失败：镜头已被删掉，只剩渲染记录 → 不应进待办
+run("INSERT INTO shot_renders(id, script_id, episode_id, shot_id, kind, backend, status, error, created_at) VALUES('RD-GHOST','SC-O1','EP-O1','SH-DELETED','keyframe','generic-http','error','fetch failed',?)", now);
 run("INSERT INTO shot_renders(id, script_id, episode_id, shot_id, kind, backend, status, created_at) VALUES('RD-OK','SC-O1','EP-O1','SH-O1','keyframe','placeholder','done',?)", now);
 
 const d = failureDigest({ scriptId: 'SC-O1' });
 ok('未解决失败 3 / 去重镜头 3（失败后已补成功的 SH-O1 被排除）', d.total === 3 && d.uniqueShots === 3, JSON.stringify({ t: d.total, u: d.uniqueShots }));
+ok('幽灵失败不计入待办，单独计数', d.orphaned === 1, JSON.stringify({ orphaned: d.orphaned }));
 ok('按类型：keyframe 2 / video 1', d.byKind.find((x) => x.key === 'keyframe')?.count === 2 && d.byKind.find((x) => x.key === 'video')?.count === 1, JSON.stringify(d.byKind));
 ok('错误文本归一化（数字/id 变 <n>/<id>）', d.byError.some((x) => x.key === 'quota exceeded: <n>') && d.byError.every((x) => !/\d{3,}/.test(x.key)), JSON.stringify(d.byError));
 ok('按集：三集各 1 条', ['S01E001', 'S01E002', 'S01E003'].every((c) => d.byEpisode.find((x) => x.key === c)?.count === 1), JSON.stringify(d.byEpisode));
