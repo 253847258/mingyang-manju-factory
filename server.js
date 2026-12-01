@@ -43,6 +43,7 @@ import { registerCostRoutes } from './src/routes/cost.js';
 import { registerVoiceRoutes } from './src/routes/voice.js';
 import { registerReviewToolsRoutes } from './src/routes/review-tools.js';
 import { registerTailRoutes } from './src/routes/tails.js';
+import { registerRenderOpsRoutes } from './src/routes/render-ops.js';
 import { registerAssetRoutes } from './src/routes/assets.js';
 import { registerExecuteGateRoutes } from './src/routes/execute-gate.js';
 import { isLegacyPlanExecution } from './src/execute-gate.js';
@@ -93,6 +94,7 @@ registerCostRoutes(app);   // 成本台账：对账 / 汇总 / 明细（明文�
 registerVoiceRoutes(app);  // 配音选角：音色表 / 分配 / 就绪度（明文层）
 registerReviewToolsRoutes(app); // 批量审核：范围流转 + 审计（明文层）
 registerTailRoutes(app);        // 尾帧：衔接补尾 + 就绪度（明文层）
+registerRenderOpsRoutes(app);   // 排产运维：失败归因 + 批量重排（明文层）
 registerActorRoutes(app);
 registerRenderRoutes(app);
 registerBridgeRoutes(app);
