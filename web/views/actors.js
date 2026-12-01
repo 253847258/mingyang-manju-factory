@@ -4614,6 +4614,9 @@ function linkDialog(fromId) {
           await ensureActorNodes([fromId, form.to]);
           const link = await api.post('/api/canvas/links', {
             canvas_id: S.canvasId,
+            // 同时给演员侧与节点侧：canvas_links 表两套列都有（旧数据用 from_actor，
+            // 类型化数据流边用 from_node），只传一侧会让另一侧查询/审计取不到。
+            from_actor: fromId, to_actor: form.to,
             from_node: nodeIdOfActor(fromId),
             to_node: nodeIdOfActor(form.to),
             label: (form.custom || '').trim() || form.label,
