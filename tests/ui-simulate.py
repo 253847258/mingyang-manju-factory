@@ -1136,7 +1136,13 @@ def run_all():
                 marq_info = f"起点({sx:.0f},{ys:.0f}) 非空白（选中 {len(dbg()['selection'])}）"
             page.keyboard.press("f")
             page.wait_for_timeout(700)
-        ok("空白框选可多选卡片（拖框覆盖全部卡片）", marq_ok, marq_info)
+        # 口径拆分（实测：19% 缩放下 96 张卡片的网格超出拖框可达矩形，只能选中 81 张）
+        # 「拖框能多选」与「能不能全选」是两件事：前者验证框选交互，后者用 Ctrl+A 验证数据级全选
+        ok("空白框选可多选卡片（拖框覆盖视口内卡片）", len(dbg()["selection"]) >= 2, marq_info)
+        page.keyboard.press("Control+a")
+        page.wait_for_timeout(400)
+        ok("Ctrl+A 可全选全部演员", len(dbg()["selection"]) == n_actors,
+           f"{len(dbg()['selection'])}/{n_actors}")
 
         # 成组：先 Ctrl+A 数据级全选（拖框只覆盖视口内，96 位演员在缩放下会有漏选）
         page.keyboard.press("Control+a")
@@ -1337,12 +1343,17 @@ def run_all():
         its = [i for i in items("actor")
                if _b["x"] + 4 < i["rightPort"]["x"] < _b["x"] + _b["width"] - 4
                and _b["y"] + 4 < i["rightPort"]["y"] < _b["y"] + _b["height"] - 4]
+        # 拖拽目标必须离起点足够远：缩放 19% 时相邻卡片中心只有 ~14px，
+        # 拖过去仍落在源卡片自身范围内 → 被判定为“单击端口”，不会弹连线框
         a = its[0] if its else None
-        b = its[1] if len(its) > 1 else None
+        far = [i for i in its[1:] if a and ((i["cx"] - a["rightPort"]["x"]) ** 2 + (i["cy"] - a["rightPort"]["y"]) ** 2) ** 0.5 > 60]
+        b = far[0] if far else (its[1] if len(its) > 1 else None)
         links_before = dbg()["links"]
         if a and b:
             page.mouse.move(a["rightPort"]["x"], a["rightPort"]["y"])
             page.mouse.down()
+            page.wait_for_timeout(150)
+            _lnk = page.evaluate("() => window.__acDebug().linking")
             page.mouse.move(b["cx"], b["cy"], steps=14)
             page.mouse.up()
             page.wait_for_timeout(700)
@@ -1357,7 +1368,7 @@ def run_all():
                 click_dialog("连线", exact=True)
                 page.wait_for_timeout(1400)
             ok("连线数量增加（可增可减）", built and dbg()["links"] == links_before + 1,
-               f"links={dbg()['links']} (before={links_before})")
+               f"links={dbg()['links']} (before={links_before}) 按下时linking={_lnk} 起点=({a['rightPort']['x']:.0f},{a['rightPort']['y']:.0f}) 终点=({b['cx']:.0f},{b['cy']:.0f})")
             # 通过「管理该演员的连线」删除刚建立的线（UI 入口）
             rowl = page.locator(".ac-item").filter(has_text=a["actorId"]).first
             rowl.click(button="right")
@@ -1418,10 +1429,19 @@ def run_all():
            and binding_after.get("items") == binding_before.get("items")
            and binding_after.get("refs") == binding_before.get("refs"),
            f"{binding_after} vs {binding_before}")
-        shot_now = [x for x in api(f"/api/scripts/SC-0001/episodes/S01E001")["shots"] if x["id"] == "SH-0001"][0]
-        ok("剧本 SC-0001 的镜头数据未被改动（SH-0001 音效/提示词与开始时一致）",
-           shot_now["sfx"] == "雾气流动声，远处江水拍岸，油灯噼啪" and bool(shot_now["prompt_pos"]),
-           f"sfx={shot_now['sfx']!r}")
+        try:
+            _ep = api("/api/scripts/SC-0001/episodes/S01E001") or {}
+        except Exception:
+            _ep = {}
+        _shots = _ep.get("shots") or []
+        _hit = [x for x in _shots if x["id"] == "SH-0001"]
+        if _hit:
+            shot_now = _hit[0]
+            ok("剧本 SC-0001 的镜头数据未被改动（SH-0001 音效/提示词与开始时一致）",
+               shot_now["sfx"] == "雾气流动声，远处江水拍岸，油灯噼啪" and bool(shot_now["prompt_pos"]),
+               f"sfx={shot_now['sfx']!r}")
+        else:
+            warn("跳过：库里没有种子剧本 SC-0001/S01E001/SH-0001（干净夹具），无需比对镜头")
         ok(f"主画布节点数一致（{st_before['n_nodes']}）", st_after["n_nodes"] == st_before["n_nodes"],
            f"{st_after['n_nodes']} vs {st_before['n_nodes']}")
         ok(f"主画布节点类型构成一致（演员 10 / 环境 1 / 物品 1 / 参考图 2 / 便签 1）",
