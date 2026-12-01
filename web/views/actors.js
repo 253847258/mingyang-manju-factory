@@ -2372,12 +2372,16 @@ async function nudgeSelection(dx, dy) {
     return;
   }
   const nodes = [];
+  // 自由模式下很多演员还没落位（无 canvas_nodes 行）→ 先物化，否则方向键按了没反应
+  await ensureActorNodes([...S.selection]);
   for (const id of S.selection) {
-    const n = S.nodes.get(id) || S._itemsById.get(id);
+    const it = S._itemsById.get(id);
+    const n = S.nodes.get(id) || it;
     if (!n) continue;
-    const nx = (n.x ?? 0) + dx; const ny = (n.y ?? 0) + dy;
-    S.nodes.set(id, { actor_id: id, x: nx, y: ny });
-    nodes.push({ canvas_id: S.canvasId, actor_id: id, x: nx, y: ny });
+    const nx = Math.round((n.x ?? 0) + dx); const ny = Math.round((n.y ?? 0) + dy);
+    const w = n.w ?? it?.w; const h = n.h ?? it?.h;
+    S.nodes.set(id, { actor_id: id, id: n.id, x: nx, y: ny, w, h, group_id: n.group_id });
+    nodes.push({ canvas_id: S.canvasId, actor_id: id, x: nx, y: ny, w, h });
   }
   draw();
   if (nodes.length) { try { await api.post('/api/canvas/nodes', { nodes }); } catch { /* 忽略 */ } }
@@ -2737,28 +2741,36 @@ async function redo() {
 }
 
 // ---------------- 分组 / 便签 / 节点操作 ----------------
+/** 物化演员节点：宫格/未落位的演员在库里没有 canvas_nodes 行，而分组归属、连线两端都只能落在节点上 */
+async function ensureActorNodes(ids) {
+  const byActor = new Map((S._layout?.items || []).filter((i) => i.kind === 'actor').map((i) => [i.actor.id, i]));
+  const missing = ids.filter((id) => id && !S.nodes.has(id));
+  if (!missing.length) return false;
+  const nodes = missing.map((id) => {
+    const it = byActor.get(id);
+    return {
+      canvas_id: S.canvasId, actor_id: id,
+      x: Math.round(it?.x ?? 20), y: Math.round(it?.y ?? 20),
+      w: Math.round(it?.w ?? S.cell), h: Math.round(it?.h ?? S.cell),
+    };
+  });
+  await api.post('/api/canvas/nodes', { nodes });
+  await loadCanvas();
+  return true;
+}
+
+/** 演员 → 画布节点 id（连线/分组一律用节点 id；没有节点时回落虚拟 id） */
+function nodeIdOfActor(actorId) {
+  return S.nodes.get(actorId)?.id || S._itemsById?.get(actorId)?.id || `actor:${actorId}`;
+}
+
 async function groupSelected() {
   const ids = S.selectedOrder.length ? S.selectedOrder.filter((id) => S.selection.has(id)) : [...S.selection];
   if (ids.length < 1) { toast('先选中要成组的卡片', 'warn'); return; }
   pushUndo();
   try {
-    // 先物化：宫格模式/未落位的演员在库里没有 canvas_nodes 行，而分组归属只能落在节点上。
-    // 不先建节点，分组只覆盖「本来就有节点」的那几张卡 —— 收起分组时大部分卡片不会隐藏，
-    // 拖动分组也带不动它们（自检 23/25 的分组三条失败就是这个原因）。
-    const byActor = new Map((S._layout?.items || []).filter((i) => i.kind === 'actor').map((i) => [i.actor.id, i]));
-    const missing = ids.filter((id) => !S.nodes.has(id));
-    if (missing.length) {
-      const nodes = missing.map((id) => {
-        const it = byActor.get(id);
-        return {
-          canvas_id: S.canvasId, actor_id: id,
-          x: Math.round(it?.x ?? 20), y: Math.round(it?.y ?? 20),
-          w: Math.round(it?.w ?? S.cell), h: Math.round(it?.h ?? S.cell),
-        };
-      });
-      await api.post('/api/canvas/nodes', { nodes });
-      await loadCanvas();
-    }
+    // 先物化节点：分组归属只能落在 canvas_nodes 上，否则收起/拖动会漏掉没落位的演员
+    await ensureActorNodes(ids);
     const r = await api.post('/api/canvas/groups', { canvas_id: S.canvasId, name: `分组 ${(S.groupFrames || []).length + 1}`, actorIds: ids });
     await loadCanvas();
     S.selectedGroup = r.group.id;
@@ -4597,7 +4609,15 @@ function linkDialog(fromId) {
       el('button', { class: 'btn', onclick: () => m.close() }, ['取消']),
       el('button', { class: 'btn primary', onclick: async () => {
         try {
-          const link = await api.post('/api/canvas/links', { canvas_id: S.canvasId, from_actor: fromId, to_actor: form.to, label: (form.custom || '').trim() || form.label });
+          // 连线两端必须是画布节点 id（库里 canvas_links 用 from_node/to_node）；
+          // 之前这里传的是 from_actor/to_actor，接口不认 → 建线静默失败、管理弹窗也查不到。
+          await ensureActorNodes([fromId, form.to]);
+          const link = await api.post('/api/canvas/links', {
+            canvas_id: S.canvasId,
+            from_node: nodeIdOfActor(fromId),
+            to_node: nodeIdOfActor(form.to),
+            label: (form.custom || '').trim() || form.label,
+          });
           S.links = [...(S.links || []), link.link];
           m.close(); draw();
           toast('已连线', 'ok');
@@ -4610,8 +4630,16 @@ function linkDialog(fromId) {
 /** 查看/删除与某位演员相关的连线 */
 function manageLinksDialog(actorId) {
   const actor = S.actors.find((a) => a.id === actorId);
-  const mine = (S.links || []).filter((l) => l.from_actor === actorId || l.to_actor === actorId);
-  const nameOf = (id) => S.actors.find((a) => a.id === id)?.name || id;
+  // 连线两端存的是画布节点 id（from_node/to_node）；演员需要先换成它的节点 id 才能查到
+  const myNodeIds = new Set([nodeIdOfActor(actorId), `actor:${actorId}`]);
+  const mine = (S.links || []).filter((l) => myNodeIds.has(l.from_node) || myNodeIds.has(l.to_node)
+    || l.from_actor === actorId || l.to_actor === actorId);
+  const nameOfNode = (id) => {
+    if (!id) return '';
+    const aid = String(id).startsWith('actor:') ? String(id).slice(6) : [...S.nodes.entries()].find(([, n]) => n.id === id)?.[0];
+    return S.actors.find((a) => a.id === aid)?.name || id;
+  };
+  const nameOf = nameOfNode;
   const box = el('div', { class: 'col', style: { gap: '8px' } });
   const render = () => {
     box.innerHTML = '';
