@@ -114,6 +114,9 @@ function initialState() {
     summaryLoading: false,
     summaryError: '',
     costError: '',
+    cost: null,
+    costLoading: false,
+    costSyncing: false,
     summaries: new Map(),
     detailSeq: 0,
   };
@@ -598,7 +601,106 @@ function render() {
   rootEl.replaceChildren(el('div', { class: 'prod-page' }, [
     renderHeader(),
     el('div', { class: 'prod-layout' }, [renderListPanel(), renderSummaryPanel()]),
+    renderCostPanel(),
   ]));
+}
+
+const STAGE_LABELS = { keyframe: '关键帧', video: '视频', film: '成片', tts: '配音', assemble: '合成', image: '出图' };
+
+function costMetric(label, value, hint = '') {
+  return el('div', { style: { minWidth: '120px' } }, [
+    el('div', { style: { fontSize: '11px', color: 'var(--muted,#8b8b9c)' }, text: label }),
+    el('div', { style: { fontSize: '19px', fontWeight: '750', lineHeight: '1.25' }, text: value }),
+    hint ? el('div', { style: { fontSize: '11px', color: 'var(--muted,#8b8b9c)' }, text: hint }) : null,
+  ]);
+}
+
+function renderCostBody() {
+  if (state.costLoading && !state.cost) {
+    return el('div', { style: { padding: '14px', fontSize: '12px', color: 'var(--muted,#8b8b9c)' }, text: '正在读取成本台账…' });
+  }
+  if (state.costError) {
+    return el('div', { style: { padding: '14px', fontSize: '12px', color: '#f87171', display: 'flex', gap: '10px', alignItems: 'center' } }, [
+      el('span', { text: `读取失败：${state.costError}` }),
+      el('button', { class: 'prod-btn', 'data-prod-action': 'cost-retry' }, ['重试']),
+    ]);
+  }
+  const cost = state.cost;
+  if (!cost) return el('div', { style: { padding: '14px', fontSize: '12px', color: 'var(--muted,#8b8b9c)' }, text: '暂无成本数据' });
+  const stages = cost.byStage || [];
+  const rows = stages.reduce((n, x) => n + (x.rows || 0), 0);
+  const episodes = cost.byEpisode || [];
+  const maxAmount = Math.max(0.0001, ...stages.map((x) => Number(x.amount) || 0));
+  return el('div', { style: { padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: '12px' } }, [
+    el('div', { style: { display: 'flex', gap: '22px', flexWrap: 'wrap' } }, [
+      costMetric('累计花费', money(cost.total, cost.currency), '按完成产物折算'),
+      costMetric('台账行数', String(rows), `覆盖 ${episodes.length} 集`),
+      costMetric('阶段数', String(stages.length), stages.length ? '含 0 元占位记录' : ''),
+    ]),
+    stages.length
+      ? el('div', { style: { display: 'flex', flexDirection: 'column', gap: '6px' } }, stages.map((s) => el('div', { style: { display: 'grid', gridTemplateColumns: '72px 1fr 96px', gap: '10px', alignItems: 'center', fontSize: '12px' } }, [
+        el('span', { text: STAGE_LABELS[s.stage] || s.stage }),
+        el('div', { style: { height: '6px', background: 'var(--panel-2,#1e1e28)', borderRadius: '4px', overflow: 'hidden' } }, [
+          el('div', { style: { width: `${Math.max(2, Math.round((Number(s.amount) || 0) / maxAmount * 100))}%`, height: '100%', background: 'var(--accent,#6c8cff)' } }),
+        ]),
+        el('span', { style: { textAlign: 'right', fontWeight: '600' }, text: `${money(s.amount, s.currency)} · ${s.rows} 条` }),
+      ])))
+      : el('div', { style: { fontSize: '12px', color: 'var(--muted,#8b8b9c)' }, text: '还没有入账记录：点右上「同步对账」把已完成的关键帧/视频/成片折成金额。' }),
+    episodes.length
+      ? el('div', { style: { fontSize: '12px' } }, [
+        el('div', { style: { color: 'var(--muted,#8b8b9c)', marginBottom: '4px' }, text: '花费最高的集' }),
+        el('div', { style: { display: 'flex', flexDirection: 'column', gap: '3px' } }, episodes.slice(0, 5).map((e) => el('div', { style: { display: 'flex', justifyContent: 'space-between', gap: '12px' } }, [
+          el('span', { text: e.episodeId || '未归属集' }),
+          el('span', { style: { fontWeight: '600' }, text: `${money(e.amount, e.currency)} · ${e.rows} 条` }),
+        ]))),
+      ])
+      : null,
+  ]);
+}
+
+function renderCostPanel() {
+  return el('section', { class: 'prod-panel', 'aria-label': '成本台账' }, [
+    el('div', { class: 'prod-panel-head' }, [
+      el('div', { class: 'prod-panel-title', text: '成本台账' }),
+      el('div', { class: 'prod-panel-hint', text: state.costSyncing ? '同步中…' : '来自 /api/cost/summary' }),
+      el('button', {
+        class: 'prod-btn', style: { marginLeft: 'auto' }, 'data-prod-action': 'cost-sync',
+        ...(state.costSyncing ? { disabled: 'true' } : {}),
+      }, ['↻ 同步对账']),
+    ]),
+    renderCostBody(),
+  ]);
+}
+
+async function loadCost(runId) {
+  const api = ctxRef?.api;
+  if (!api || runId !== session) return;
+  state.costLoading = true; state.costError = ''; render();
+  try {
+    const payload = await api.get('/api/cost/summary');
+    if (runId !== session) return;
+    state.cost = payload; state.costLoading = false;
+  } catch (error) {
+    if (runId !== session) return;
+    state.costLoading = false; state.costError = error?.message || String(error);
+  }
+  render();
+}
+
+async function syncCost(runId) {
+  const api = ctxRef?.api;
+  if (!api || runId !== session || state.costSyncing) return;
+  state.costSyncing = true; render();
+  try {
+    const r = await api.post('/api/cost/sync', {});
+    if (runId !== session) return;
+    state.costSyncing = false;
+    await loadCost(runId);
+    ctxRef?.toast?.(r?.totalAdded ? `已入账 ${r.totalAdded.toFixed(2)} 元（新增 ${r.renders?.added || 0} 条渲染 / ${r.films?.added || 0} 条成片）` : '台账已是最新，无新增记录', 'ok');
+  } catch (error) {
+    if (runId !== session) return;
+    state.costSyncing = false; state.costError = error?.message || String(error); render();
+  }
 }
 
 async function loadOrders(runId, { selectId = null } = {}) {
@@ -843,7 +945,9 @@ function onClick(event) {
   if (action === 'create') { openCreateModal(runId); return; }
   if (action === 'refresh') { void loadOrders(runId); return; }
   if (action === 'select') { void selectOrder(target.dataset.prodId, runId); return; }
-  if (action === 'retry-summary' && state.selectedId) { void selectOrder(state.selectedId, runId); }
+  if (action === 'retry-summary' && state.selectedId) { void selectOrder(state.selectedId, runId); return; }
+  if (action === 'cost-sync') { void syncCost(runId); return; }
+  if (action === 'cost-retry') { void loadCost(runId); }
 }
 
 export function mount(root, ctx) {
@@ -860,6 +964,7 @@ export function mount(root, ctx) {
   rootEl.addEventListener('click', clickHandler);
   render();
   void loadOrders(runId);
+  void loadCost(runId);
 }
 
 export function unmount() {
