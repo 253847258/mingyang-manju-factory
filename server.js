@@ -40,6 +40,7 @@ import { registerScriptingRoutes } from './src/routes/scripting.js';
 import { registerCanvasEnhanceRoutes } from './src/routes/canvas-enhance.js';
 import { registerCanvasGateway } from './src/canvas-gateway.js';
 import { registerCostRoutes } from './src/routes/cost.js';
+import { registerVoiceRoutes } from './src/routes/voice.js';
 import { registerAssetRoutes } from './src/routes/assets.js';
 import { registerExecuteGateRoutes } from './src/routes/execute-gate.js';
 import { isLegacyPlanExecution } from './src/execute-gate.js';
@@ -87,6 +88,7 @@ registerMetaRoutes(app);
 // 明文画布网关：必须先于 actorRoutes 注册，才能覆盖 /api/canvas/groups 与 /api/canvas/links
 registerCanvasGateway(app);
 registerCostRoutes(app);   // 成本台账：对账 / 汇总 / 明细（明文层）
+registerVoiceRoutes(app);  // 配音选角：音色表 / 分配 / 就绪度（明文层）
 registerActorRoutes(app);
 registerRenderRoutes(app);
 registerBridgeRoutes(app);
