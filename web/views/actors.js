@@ -1854,7 +1854,16 @@ function bindCanvasEvents() {
       S.selectedGroup = gHit.group.id; S.selectedNote = null;
       pushUndo();
       if (gHit.zone === 'header') {
-        S.dragging = { kind: 'group-move', group: gHit.group, sx: world.x, sy: world.y, members: (S._layout.items || []).filter((i2) => i2.groupId === gHit.group.id).map((i2) => ({ id: i2.actor.id, kind: i2.kind, x: i2.x, y: i2.y })) };
+        // 成员来源必须是「库里全部挂在该分组下的节点」，不能用当前布局项：
+        // 分组收起时布局会把成员排除掉，用布局项会漏成员（拖动只带动可见的几张）。
+        const members = [];
+        for (const [aid, n] of S.nodes.entries()) {
+          if (n.group_id === gHit.group.id) members.push({ id: aid, kind: 'actor', x: n.x, y: n.y });
+        }
+        for (const n of (S.noteNodes || [])) {
+          if (n.group_id === gHit.group.id) members.push({ id: n.id, kind: 'note', x: n.x, y: n.y });
+        }
+        S.dragging = { kind: 'group-move', group: gHit.group, sx: world.x, sy: world.y, members };
       } else {
         S.dragging = { kind: 'group-resize', group: gHit.group, sx: world.x, sy: world.y, ow: gHit.group.w, oh: gHit.group.h };
       }
@@ -2733,6 +2742,23 @@ async function groupSelected() {
   if (ids.length < 1) { toast('先选中要成组的卡片', 'warn'); return; }
   pushUndo();
   try {
+    // 先物化：宫格模式/未落位的演员在库里没有 canvas_nodes 行，而分组归属只能落在节点上。
+    // 不先建节点，分组只覆盖「本来就有节点」的那几张卡 —— 收起分组时大部分卡片不会隐藏，
+    // 拖动分组也带不动它们（自检 23/25 的分组三条失败就是这个原因）。
+    const byActor = new Map((S._layout?.items || []).filter((i) => i.kind === 'actor').map((i) => [i.actor.id, i]));
+    const missing = ids.filter((id) => !S.nodes.has(id));
+    if (missing.length) {
+      const nodes = missing.map((id) => {
+        const it = byActor.get(id);
+        return {
+          canvas_id: S.canvasId, actor_id: id,
+          x: Math.round(it?.x ?? 20), y: Math.round(it?.y ?? 20),
+          w: Math.round(it?.w ?? S.cell), h: Math.round(it?.h ?? S.cell),
+        };
+      });
+      await api.post('/api/canvas/nodes', { nodes });
+      await loadCanvas();
+    }
     const r = await api.post('/api/canvas/groups', { canvas_id: S.canvasId, name: `分组 ${(S.groupFrames || []).length + 1}`, actorIds: ids });
     await loadCanvas();
     S.selectedGroup = r.group.id;
