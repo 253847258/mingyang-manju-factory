@@ -117,6 +117,10 @@ function initialState() {
     cost: null,
     costLoading: false,
     costSyncing: false,
+    quote: null,
+    quoteLoading: false,
+    quoteError: '',
+    quoteMarkup: 0.3,
     summaries: new Map(),
     detailSeq: 0,
   };
@@ -601,6 +605,7 @@ function render() {
   rootEl.replaceChildren(el('div', { class: 'prod-page' }, [
     renderHeader(),
     el('div', { class: 'prod-layout' }, [renderListPanel(), renderSummaryPanel()]),
+    renderQuotePanel(),
     renderCostPanel(),
   ]));
 }
@@ -656,6 +661,124 @@ function renderCostBody() {
       ])
       : null,
   ]);
+}
+
+function renderQuoteBody() {
+  if (!state.selectedId) {
+    return el('div', { style: { padding: '14px', fontSize: '12px', color: 'var(--muted,#8b8b9c)' }, text: '先在左侧选择一个订单，再算报价。' });
+  }
+  if (state.quoteLoading) {
+    return el('div', { style: { padding: '14px', fontSize: '12px', color: 'var(--muted,#8b8b9c)' }, text: '正在计算报价…' });
+  }
+  if (state.quoteError) {
+    return el('div', { style: { padding: '14px', fontSize: '12px', color: '#f87171', display: 'flex', gap: '10px', alignItems: 'center' } }, [
+      el('span', { text: `报价失败：${state.quoteError}` }),
+      el('button', { class: 'prod-btn', 'data-prod-action': 'quote-calc' }, ['重试']),
+    ]);
+  }
+  const q = state.quote;
+  if (!q) {
+    return el('div', { style: { padding: '14px', fontSize: '12px', color: 'var(--muted,#8b8b9c)', display: 'flex', gap: '10px', alignItems: 'center' } }, [
+      el('span', { text: '还没算过这一单：点右侧「算报价」按当前成本台账 + 剩余镜头预估出价。' }),
+      el('button', { class: 'prod-btn', 'data-prod-action': 'quote-calc' }, ['算报价']),
+    ]);
+  }
+  return el('div', { style: { padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: '10px' } }, [
+    el('div', { style: { display: 'flex', gap: '22px', flexWrap: 'wrap' } }, [
+      costMetric('已花', money(q.spent, q.currency), '来自成本台账'),
+      costMetric('预估', money(q.estimated, q.currency), '剩余镜头'),
+      costMetric('报价', money(q.total, q.currency), `加价 ${Math.round((q.markup || 0) * 100)}%`),
+    ]),
+    el('div', { style: { display: 'flex', flexDirection: 'column', gap: '2px', fontSize: '12px' } }, [
+      el('div', { style: { display: 'grid', gridTemplateColumns: '110px 60px 90px 90px 90px', gap: '8px', color: 'var(--muted,#8b8b9c)', paddingBottom: '4px' } }, [
+        el('span', { text: '集号' }), el('span', { text: '镜头' }), el('span', { text: '已花' }), el('span', { text: '预估' }), el('span', { text: '小计' }),
+      ]),
+      ...(q.episodes || []).map((e) => el('div', { style: { display: 'grid', gridTemplateColumns: '110px 60px 90px 90px 90px', gap: '8px', borderTop: '1px solid var(--line,#2a2a36)', paddingTop: '3px' } }, [
+        el('span', { text: `${e.code}${e.title ? ' · ' + e.title : ''}`, title: e.title || '' }),
+        el('span', { text: String(e.shots) }),
+        el('span', { text: money(e.spent, q.currency) }),
+        el('span', { text: money(e.estimated, q.currency) }),
+        el('span', { style: { fontWeight: '600' }, text: money(e.subtotal, q.currency) }),
+      ])),
+    ]),
+  ]);
+}
+
+function renderQuotePanel() {
+  return el('section', { class: 'prod-panel', 'aria-label': '订单报价' }, [
+    el('div', { class: 'prod-panel-head' }, [
+      el('div', { class: 'prod-panel-title', text: '订单报价' }),
+      el('div', { class: 'prod-panel-hint', text: state.selectedId ? `订单 ${state.selectedId}` : '未选订单' }),
+      el('label', { style: { marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: 'var(--muted,#8b8b9c)' } }, [
+        '加价率',
+        el('input', {
+          type: 'number', min: '0', max: '5', step: '0.05', value: String(state.quoteMarkup),
+          'data-quote-markup': '1',
+          style: { width: '64px', background: 'var(--panel-2,#1e1e28)', color: 'var(--text,#e8e8ef)', border: '1px solid var(--line,#2a2a36)', borderRadius: '6px', padding: '3px 6px' },
+          oninput: (e) => { state.quoteMarkup = Number(e.target.value) || 0; },
+        }),
+      ]),
+      el('button', { class: 'prod-btn', 'data-prod-action': 'quote-calc', ...(state.quoteLoading ? { disabled: 'true' } : {}) }, ['算报价']),
+      el('button', { class: 'prod-btn', 'data-prod-action': 'quote-export', ...(state.quote ? {} : { disabled: 'true' }) }, ['⬇ 导出报价单']),
+    ]),
+    renderQuoteBody(),
+  ]);
+}
+
+function quoteMarkdown(q, order) {
+  const lines = [
+    `# 报价单 · ${order?.title || order?.id || state.selectedId}`,
+    '',
+    `- 剧本：${q.scriptId}`,
+    `- 币种：${q.currency}`,
+    `- 生成时间：${q.generatedAt}`,
+    `- 单价：出图 ${q.unitPrices.image}/张；视频 ${q.unitPrices.videoPerSecond}/秒（按 ${q.unitPrices.shotSeconds}s/镜）`,
+    `- 加价率：${Math.round((q.markup || 0) * 100)}%`,
+    '',
+    '| 集号 | 标题 | 镜头 | 已花 | 预估 | 小计 |',
+    '|---|---|---:|---:|---:|---:|',
+    ...(q.episodes || []).map((e) => `| ${e.code} | ${e.title || ''} | ${e.shots} | ${e.spent.toFixed(2)} | ${e.estimated.toFixed(2)} | ${e.subtotal.toFixed(2)} |`),
+    '',
+    `**已花合计**：${q.spent.toFixed(2)} ${q.currency}`,
+    `**预估合计**：${q.estimated.toFixed(2)} ${q.currency}`,
+    `**报价合计**：${q.total.toFixed(2)} ${q.currency}`,
+    '',
+    '> 说明：已花来自实际渲染入账；预估按剩余镜头折算，实际以生产完成后的台账为准。',
+  ];
+  return lines.join('\n');
+}
+
+async function calcQuote(runId) {
+  const api = ctxRef?.api;
+  if (!api || runId !== session || !state.selectedId || state.quoteLoading) return;
+  state.quoteLoading = true; state.quoteError = ''; render();
+  try {
+    const payload = await api.post(`/api/orders/${encodeURIComponent(state.selectedId)}/quote`, {
+      markup: Number(state.quoteMarkup) || 0,
+    });
+    if (runId !== session) return;
+    state.quote = payload?.quote || null;
+    state.quoteLoading = false;
+    render();
+    ctxRef?.toast?.(`报价已算：${money(state.quote?.total, state.quote?.currency)}`, 'ok');
+  } catch (error) {
+    if (runId !== session) return;
+    state.quoteLoading = false; state.quoteError = error?.message || String(error); render();
+  }
+}
+
+function exportQuote() {
+  const q = state.quote;
+  if (!q) return;
+  const order = state.orders.find((o) => o.id === state.selectedId) || { id: state.selectedId };
+  const text = quoteMarkdown(q, order);
+  const blob = new Blob([text], { type: 'text/markdown;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `报价单-${(order.title || order.id || 'order').slice(0, 20)}.md`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
 function renderCostPanel() {
@@ -781,6 +904,7 @@ async function selectOrder(orderId, runId) {
   if (!order) return;
   const sequence = ++state.detailSeq;
   state.selectedId = orderId;
+  state.quote = null; state.quoteError = '';
   state.summary = state.summaries.get(orderId) || null;
   state.summaryLoading = true;
   state.summaryError = '';
@@ -946,6 +1070,8 @@ function onClick(event) {
   if (action === 'refresh') { void loadOrders(runId); return; }
   if (action === 'select') { void selectOrder(target.dataset.prodId, runId); return; }
   if (action === 'retry-summary' && state.selectedId) { void selectOrder(state.selectedId, runId); return; }
+  if (action === 'quote-calc') { void calcQuote(runId); return; }
+  if (action === 'quote-export') { exportQuote(); return; }
   if (action === 'cost-sync') { void syncCost(runId); return; }
   if (action === 'cost-retry') { void loadCost(runId); }
 }
