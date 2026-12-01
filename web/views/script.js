@@ -432,6 +432,7 @@ function renderStage2() {
       <label class="sc-inline"><input type="checkbox" data-form="overwrite"${S.form?.overwrite ? ' checked' : ''}/> 覆盖已有规划</label>
       <button class="sc-btn sc-primary" data-act="plan">生成 / 更新分集规划</button>
       <button class="sc-btn" data-act="sb-all">全部生成分镜（异步任务）</button>
+      <button class="sc-btn" data-act="review-batch" title="把本剧本还没通过的集一次审核通过（跳过已通过/已锁定）">✅ 批量通过草稿</button>
       <button class="sc-btn" data-act="norm-preview" title="只预览：把本集镜头压/补到 8–12 镜，不改库">📏 预览镜头规范（10–12）</button>
     </div>
     <div id="sc-job-plan">${renderJobBox('plan')}</div>
@@ -724,6 +725,7 @@ function onClick(e) {
     'list-snapshots': () => listSnapshots(code),
     'toggle-lock': () => toggleLock(id),
     review: () => reviewPanel(code),
+    'review-batch': () => batchReviewPanel(),
     'sync-performance': () => syncPerformances(code),
     budget: () => budgetPanel(),
     'shot-review': () => shotReview(id),
@@ -1296,6 +1298,46 @@ async function syncPerformances(code) {
     await loadEpisodeShots(S.episodeCode, true);
     render();
   } catch (e) { toast(`补全失败：${e.message}`, 'err'); }
+}
+
+async function batchReviewPanel() {
+  if (!S.current) { toast('先选择一个剧本项目', 'warn'); return; }
+  const eps = S.episodes || [];
+  const drafts = eps.filter((e) => (e.review_status || 'draft') === 'draft');
+  const approved = eps.filter((e) => (e.review_status || 'draft') === 'approved');
+  if (!drafts.length) { toast(`本剧本没有待审的集（已通过 ${approved.length} 集）`, 'ok'); return; }
+  try {
+    const body = document.createElement('div');
+    body.innerHTML = `
+      <div class="sc-hint">将把 <b>${drafts.length}</b> 集未通过的剧集一次性标记为「审核通过」，已通过 / 已锁定的 <b>${eps.length - drafts.length}</b> 集不会被改动。</div>
+      <div class="sc-grid" style="margin-top:8px">
+        <div class="sc-field"><label>审核人</label><input class="sc-input" id="sc-rb-by" placeholder="姓名 / 工号"/></div>
+        <div class="sc-field"><label>备注（可选，写入每集与审计日志）</label><input class="sc-input" id="sc-rb-note" placeholder="例如：2026-12 季度剧本会一次性通过"/></div>
+      </div>
+      <label class="sc-inline" style="margin-top:8px"><input type="checkbox" id="sc-rb-shots" checked/> 同时通过本集镜头（批量改镜头审核状态）</label>
+      <div class="sc-row" style="margin-top:12px">
+        <button class="sc-btn sc-primary" id="sc-rb-ok">确认通过 ${drafts.length} 集</button>
+        <button class="sc-btn" id="sc-rb-cancel">取消</button>
+      </div>`;
+    const m = ctxRef.modal({ title: `批量审核 · ${S.current.title || S.current.id}`, body, width: 560 });
+    body.querySelector('#sc-rb-cancel').addEventListener('click', () => m.close());
+    body.querySelector('#sc-rb-ok').addEventListener('click', async () => {
+      const reviewer = body.querySelector('#sc-rb-by').value.trim() || '运营批量审核';
+      const note = body.querySelector('#sc-rb-note').value.trim();
+      const withShots = body.querySelector('#sc-rb-shots').checked;
+      const btn = body.querySelector('#sc-rb-ok');
+      btn.disabled = true; btn.textContent = '通过中…';
+      try {
+        const r = await ctxRef.api.post(`/api/scripts/${S.current.id}/review-episodes`, { status: 'approved', reviewer, note, withShots, onlyDraft: true });
+        m.close();
+        toast(`批量审核：${r.changed.length} 集通过${r.skipped.length ? `，${r.skipped.length} 集跳过` : ''}${r.unknownCodes?.length ? `，未知集号 ${r.unknownCodes.length}` : ''}`, 'ok', 5000);
+        await selectScript(S.current.id);
+      } catch (e) {
+        btn.disabled = false; btn.textContent = '重试';
+        toast(`批量审核失败：${e.message}`, 'err');
+      }
+    });
+  } catch (e) { toast(`打开批量审核失败：${e.message}`, 'err'); }
 }
 
 async function budgetPanel() {

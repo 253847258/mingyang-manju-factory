@@ -41,6 +41,7 @@ import { registerCanvasEnhanceRoutes } from './src/routes/canvas-enhance.js';
 import { registerCanvasGateway } from './src/canvas-gateway.js';
 import { registerCostRoutes } from './src/routes/cost.js';
 import { registerVoiceRoutes } from './src/routes/voice.js';
+import { registerReviewToolsRoutes } from './src/routes/review-tools.js';
 import { registerAssetRoutes } from './src/routes/assets.js';
 import { registerExecuteGateRoutes } from './src/routes/execute-gate.js';
 import { isLegacyPlanExecution } from './src/execute-gate.js';
@@ -89,6 +90,7 @@ registerMetaRoutes(app);
 registerCanvasGateway(app);
 registerCostRoutes(app);   // 成本台账：对账 / 汇总 / 明细（明文层）
 registerVoiceRoutes(app);  // 配音选角：音色表 / 分配 / 就绪度（明文层）
+registerReviewToolsRoutes(app); // 批量审核：范围流转 + 审计（明文层）
 registerActorRoutes(app);
 registerRenderRoutes(app);
 registerBridgeRoutes(app);

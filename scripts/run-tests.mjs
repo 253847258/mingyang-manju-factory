@@ -60,6 +60,7 @@ const FAST = [
   'test-cost-sync.js',
   'test-order-quote.js',
   'test-voice-cast.js',
+  'test-review-batch.js',
   'test-migrate-assets.js',
   'test-job-checkpoints.js',
   'test-delivery-gate.js',
