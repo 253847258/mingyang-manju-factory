@@ -38,6 +38,7 @@ import { registerNovelAiRoutes } from './src/routes/novel-ai.js';
 import { registerNovelPipelineRoutes } from './src/routes/novel-pipeline.js';
 import { registerScriptingRoutes } from './src/routes/scripting.js';
 import { registerCanvasEnhanceRoutes } from './src/routes/canvas-enhance.js';
+import { registerCanvasGateway } from './src/canvas-gateway.js';
 import { registerAssetRoutes } from './src/routes/assets.js';
 import { registerExecuteGateRoutes } from './src/routes/execute-gate.js';
 import { isLegacyPlanExecution } from './src/execute-gate.js';
@@ -82,6 +83,8 @@ const cfg = loadConfig();
 const { app, handle } = createApp();
 
 registerMetaRoutes(app);
+// 明文画布网关：必须先于 actorRoutes 注册，才能覆盖 /api/canvas/groups 与 /api/canvas/links
+registerCanvasGateway(app);
 registerActorRoutes(app);
 registerRenderRoutes(app);
 registerBridgeRoutes(app);
