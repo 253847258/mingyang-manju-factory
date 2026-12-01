@@ -122,6 +122,8 @@ export async function mount(root, ctx) {
     linkList: (S?.links || []).map((l) => ({ id: l.id, from: l.from_node, to: l.to_node, label: l.label, from_side: l.from_side, to_side: l.to_side, from_port: l.from_port || null, to_port: l.to_port || null, slot: l.slot ?? 0 })),
     selectedLink: S?.selectedLink ?? null, selectedExtra: S?.selectedExtra ?? null, linkingSticky: S?.linkingSticky ?? null,
     panning: Boolean(S?.panning), marquee: Boolean(S?.marquee),
+    // 只读：正在拉线时的起点/是否已拖动（自动化定位「点了没反应」用）
+    linking: S?.linking ? { fromId: S.linking.fromId, side: S.linking.side, moved: Boolean(S.linking.moved) } : null,
     // T-L3 ①：内联编辑态（自动化验证用；不含输入框 DOM，只报 id/kind）
     editing: S?.editing ? { id: S.editing.id, kind: S.editing.kind } : null,
     // T-L3 ②：类型筛选偏好（active=是否偏离「不限」；dims=生效维度名；spec=归一化后的筛选规格）
@@ -1531,6 +1533,16 @@ function hitPort(x, y) {
       }
     }
   }
+  // 边缘兜底：点在卡片左/右边缘附近（没精确点到端口）也算「从这条边起连线」。
+  // 否则缩放到 20% 时端口只有几个像素，用户几乎点不中，拖拽会变成移动卡片（审计里的 links=0 就是这个）。
+  const edgeR = Math.max(4, 6 / S.zoom);
+  for (const it of items) {
+    if (y < it.y || y > it.y + it.h) continue;
+    const dRight = Math.abs(x - (it.x + it.w));
+    const dLeft = Math.abs(x - it.x);
+    if (dRight <= edgeR) return { item: it, side: 'right', name: null };
+    if (dLeft <= edgeR) return { item: it, side: 'left', name: null };
+  }
   return best;
 }
 
@@ -2759,6 +2771,15 @@ async function ensureActorNodes(ids) {
   return true;
 }
 
+/** 任意 id（虚拟卡 `actor:C-xxx` / 节点 id / 演员 id）→ 演员 id；不是演员返回 null */
+function actorIdOfId(id) {
+  const s = String(id || '');
+  if (!s) return null;
+  if (s.startsWith('actor:')) return s.slice(6);
+  for (const [aid, n] of S.nodes.entries()) if (n.id === s) return aid;
+  return S.actors.some((a) => a.id === s) ? s : null;
+}
+
 /** 演员 → 画布节点 id（连线/分组一律用节点 id；没有节点时回落虚拟 id） */
 function nodeIdOfActor(actorId) {
   return S.nodes.get(actorId)?.id || S._itemsById?.get(actorId)?.id || `actor:${actorId}`;
@@ -2952,11 +2973,19 @@ function openLinkLabelPicker(from, to) {
       el('button', { class: 'btn', onclick: () => { m.close(); S.linkingSticky = null; draw(); } }, ['取消']),
       el('button', { class: 'btn primary', onclick: async () => {
         try {
+          // 端口命中的可能是虚拟卡（id=`actor:C-xxx`）：先物化节点再按节点 id 提交，
+          // 否则接口侧找不到节点，连线静默失败（审计 links=0 的最后一环就在这）。
+          const fa = actorIdOfId(from.fromId);
+          const ta = actorIdOfId(to.id);
+          if (fa || ta) await ensureActorNodes([fa, ta].filter(Boolean));
           const payload = {
-            canvas_id: S.canvasId, from_node: from.fromId, to_node: to.id,
+            canvas_id: S.canvasId,
+            from_node: fa ? nodeIdOfActor(fa) : from.fromId,
+            to_node: ta ? nodeIdOfActor(ta) : to.id,
             from_side: from.side || 'right', to_side: (from.side || 'right') === 'right' ? 'left' : 'right',
             label: (form.custom || '').trim() || form.label,
           };
+          if (fa && ta) { payload.from_actor = fa; payload.to_actor = ta; }
           if (typed) { payload.from_port = fp; payload.to_port = form.toPort; }   // 未命中端口 → 走旧语义连线
           const r = await api.post('/api/canvas/links', payload);
           S.links = [...(S.links || []), r.link];
