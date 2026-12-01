@@ -57,6 +57,7 @@ const FAST = [
   'test-production-order.js',
   'test-assets-routes.js',
   'test-canvas-gateway.js',
+  'test-cost-sync.js',
   'test-migrate-assets.js',
   'test-job-checkpoints.js',
   'test-delivery-gate.js',
