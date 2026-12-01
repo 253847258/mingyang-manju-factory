@@ -3,6 +3,8 @@
 import { badRequest } from '../http.js';
 import { all } from '../db.js';
 import { syncCosts, costSummary } from '../cost-sync.js';
+import { quoteOrder, persistQuote, orderCodes } from '../order-quote.js';
+import { get } from '../db.js';
 
 const route = (label, handler) => async (ctx) => {
   try { await handler(ctx); } catch (error) {
@@ -21,6 +23,31 @@ export function registerCostRoutes(app) {
     const projectId = ctx.query?.project || ctx.query?.script || null;
     const episodeId = ctx.query?.episode || null;
     ctx.json(costSummary({ projectId, episodeId }));
+  }));
+
+  // 报价：不绑定订单也能算（给客户先出个价）
+  app.get('/api/orders/quote', route('订单报价失败', async (ctx) => {
+    const scriptId = ctx.query?.script || ctx.query?.project || null;
+    const codes = String(ctx.query?.codes || ctx.query?.episodes || '').split(',').map((x) => x.trim()).filter(Boolean);
+    const markup = Number(ctx.query?.markup) || 0;
+    ctx.json(quoteOrder({ scriptId, codes, markup, includeVideo: ctx.query?.video !== '0' }));
+  }));
+
+  // 报价并写回订单（quote_total / quote_json / cost_spent）
+  app.post('/api/orders/:id/quote', route('订单报价失败', async (ctx) => {
+    const order = get('SELECT * FROM production_orders WHERE id=?', ctx.params.id);
+    if (!order) throw badRequest(`订单不存在：${ctx.params.id}`);
+    const body = (await ctx.body()) || {};
+    const codes = Array.isArray(body.codes) && body.codes.length ? body.codes : orderCodes(order.id);
+    const quote = quoteOrder({
+      scriptId: body.scriptId || order.project_id,
+      codes,
+      unit: body.unit || {},
+      markup: Number(body.markup) || 0,
+      includeVideo: body.includeVideo !== false,
+    });
+    const saved = body.persist === false ? null : persistQuote(order.id, quote);
+    ctx.json({ ok: true, quote, saved: saved ? { id: saved.id, quoteTotal: saved.quote_total, costSpent: saved.cost_spent } : null });
   }));
 
   app.get('/api/cost/ledger', route('读取成本明细失败', async (ctx) => {
