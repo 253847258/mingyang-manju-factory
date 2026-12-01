@@ -15,12 +15,14 @@ function billingOf() {
   let cfg = {};
   try { cfg = loadConfig() || {}; } catch { cfg = {}; }
   const b = cfg.billing || {};
+  // 0 / 缺失都按「未配置」处理：离线配置里 billing 可能整段为空，不能因此把成本记成 0
+  const pick = (v, fallback) => (Number(v) > 0 ? Number(v) : fallback);
   return {
     currency: b.currency || 'CNY',
-    imagePerCall: Number(b.image?.perCall ?? 0.08),
-    videoPerSecond: Number(b.video?.perSecond ?? 0.25),
-    videoPerCall: Number(b.video?.perCall ?? 0.5),
-    ttsPerKChars: Number(b.ttsPerKChars ?? 0),
+    imagePerCall: pick(b.image?.perCall, 0.08),
+    videoPerSecond: pick(b.video?.perSecond, 0.25),
+    videoPerCall: pick(b.video?.perCall, 0.5),
+    ttsPerKChars: Number(b.ttsPerKChars) || 0,
   };
 }
 
