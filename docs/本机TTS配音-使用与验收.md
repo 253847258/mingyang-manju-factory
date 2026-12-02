@@ -49,7 +49,15 @@ INSERT OR IGNORE INTO actors (id,name,gender,voice,voice_id,role_type,status,cre
 
 ## 已知问题
 
-1. **说话人推断不按 `shots.speaker`**：dub 用角色/动作推断，个别台词会串音（第 8 镜赵秀兰自我介绍用了沈砚的音色）。要在混淆层外修，只能改 `refs.characters` 顺序或台词前缀，尚未全局解决。
+1. ~~说话人推断不按 `shots.speaker`~~ → **已定位规则**：dub 取 **`refs.characters` 的第一个角色** 作为说话人（不看 `shots.speaker`）。修法：把真正的说话人放到 `refs.characters[0]`，例如赵秀兰的镜头：
+
+```sql
+UPDATE shots SET refs = json_set(refs, '$.characters',
+  json_insert(json_extract(refs,'$.characters'), '$[#]', 'C-0201'))
+WHERE id IN ('SH-0007','SH-0008','SH-0010','SH-0011');
+```
+
+   TTS 缓存**按「台词文本 + 音色」分键**：改 `refs` 后只会重录受影响的那几句（实测 15 句里重录 1 句），不用整集清缓存。
 2. **TTS 缓存不按音色分键**：改 `actors.voice` 后必须清缓存，否则旧音频复用。清缓存方式（可回滚）：
 
 ```bash
