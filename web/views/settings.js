@@ -75,7 +75,7 @@ async function load() {
   catch (e) { mm = { error: e.message || String(e) }; }
   const meta = C?.meta || {};
   grid.innerHTML = '';
-  grid.append(llmCard(cfg, health), modelMatrixCard(mm), imageCard(cfg, health), videoCard(cfg, health), ttsCard(cfg, health), backendHealthCard(), dataCard(health), helpCard(), contactCard());
+  grid.append(llmCard(cfg, health), modelMatrixCard(mm), imageCard(cfg, health), videoCard(cfg, health), ttsCard(cfg, health), backendHealthCard(), maintenanceCard(), dataCard(health), helpCard(), contactCard());
 }
 
 // ---------------- LLM ----------------
@@ -1017,6 +1017,92 @@ function backendHealthCard() {
   return card;
 }
 
+
+
+/** 维护卡：撞号预览 / 孤儿盘点（含清理）/ 审核报告下载。清理类动作一律二次确认。 */
+function maintenanceCard() {
+  const sel = el('select', { class: 'inp', id: 'mt-script', style: { minWidth: '240px' } });
+  const out = el('div', { class: 'hint', id: 'mt-out', text: '选剧本后可预览撞号、盘点孤儿、下载审核报告。' });
+  const orphanBox = el('div', { id: 'mt-orphan-box', style: { marginTop: '8px' } });
+  const confirmInput = el('input', { class: 'inp', id: 'mt-confirm', placeholder: '输入 DELETE 才会执行清理', style: { width: '220px', display: 'none' } });
+  const applyBtn = el('button', { class: 'btn sm', id: 'mt-apply-orphan', style: { display: 'none' } }, ['确认清理孤儿']);
+  let lastOrphan = null;
+
+  api.get('/api/scripts').then((r) => {
+    const list = r?.scripts || [];
+    if (!list.length) { sel.append(el('option', { value: '', text: '（没有剧本）' })); return; }
+    for (const s of list) sel.append(el('option', { value: s.id, text: `${s.title || s.id}（${s.id}）` }));
+  }).catch((e) => { out.textContent = '读取剧本列表失败：' + (e?.message || e); });
+
+  const needScript = () => {
+    if (!sel.value) { out.textContent = '先选择一个剧本'; return false; }
+    return true;
+  };
+
+  const dupBtn = el('button', { class: 'btn sm', id: 'mt-dup', onclick: async () => {
+    if (!needScript()) return;
+    out.textContent = '正在扫描撞号…';
+    try {
+      const d = await api.get(`/api/scripts/${encodeURIComponent(sel.value)}/duplicates`);
+      const groups = (d.groups || []).slice(0, 6);
+      const lines = [
+        `撞号组 ${d.duplicateGroups} ｜ 可安全删 ${d.safeDeleteCount} 行 ｜ 需人工 ${d.decisionGroups?.length || 0} 组`,
+        ...groups.map((g) => `${g.code}：保留 ${g.keep.id}（${g.keep.shots}镜/${g.keep.renders}渲/${g.keep.films}片） → 删 ${g.drop.map((x) => `${x.id}${x.safe ? '' : '(*)'}`).join(', ')}`),
+        d.duplicateGroups > groups.length ? `…共 ${d.duplicateGroups} 组，完整清单下载 .md` : '',
+      ].filter(Boolean);
+      out.innerHTML = '';
+      out.append(el('div', { style: { whiteSpace: 'pre-wrap' }, text: lines.join('\n') }));
+      const dl = el('a', { class: 'btn sm', href: `/api/scripts/${encodeURIComponent(sel.value)}/duplicates.md`, target: '_blank', style: { marginTop: '8px', display: 'inline-block' } }, ['⬇ 下载完整方案 .md']);
+      out.append(dl);
+    } catch (e) { out.textContent = '✗ 撞号预览失败：' + (e?.message || e); }
+  } }, ['🔍 撞号预览']);
+
+  const reportBtn = el('button', { class: 'btn sm', id: 'mt-report', onclick: () => {
+    if (!needScript()) return;
+    window.open(`/api/scripts/${encodeURIComponent(sel.value)}/review-report.md`, '_blank');
+  } }, ['📄 审核报告 .md']);
+
+  const orphanBtn = el('button', { class: 'btn sm', id: 'mt-orph', onclick: async () => {
+    out.textContent = '正在盘点孤儿渲染…';
+    try {
+      const d = await api.get('/api/maintenance/orphans');
+      lastOrphan = d;
+      out.innerHTML = '';
+      out.append(el('div', { style: { whiteSpace: 'pre-wrap' }, text:
+        `孤儿记录 ${d.total} 条 ｜ 带文件 ${d.withFile} ｜ 磁盘 ${d.mb} MB ｜ 涉及 ${d.episodes} 集 / ${d.scripts} 剧本\n` +
+        (d.byKindStatus || []).map((x) => `${x.key} ${x.count}`).join(' ｜ ') }));
+      const has = d.total > 0;
+      confirmInput.style.display = has ? 'inline-block' : 'none';
+      applyBtn.style.display = has ? 'inline-block' : 'none';
+      applyBtn.disabled = true;
+      confirmInput.value = '';
+      orphanBox.innerHTML = '';
+      orphanBox.append(el('div', { class: 'row', style: { marginTop: '6px' } }, [confirmInput, applyBtn]));
+    } catch (e) { out.textContent = '✗ 孤儿盘点失败：' + (e?.message || e); }
+  } }, ['🧹 孤儿盘点']);
+
+  confirmInput.addEventListener('input', () => { applyBtn.disabled = confirmInput.value.trim() !== 'DELETE'; });
+  applyBtn.addEventListener('click', async () => {
+    if (confirmInput.value.trim() !== 'DELETE') return;
+    applyBtn.disabled = true;
+    out.textContent = '正在清理…';
+    try {
+      const r = await api.post('/api/maintenance/orphans/apply', { confirm: 'DELETE', deleteFiles: true });
+      out.textContent = `✓ 已清理 ${r.deletedRows} 条孤儿、回收 ${r.deletedFiles} 个文件（${r.freedMB} MB）`;
+      confirmInput.style.display = 'none'; applyBtn.style.display = 'none';
+    } catch (e) { out.textContent = '✗ 清理失败：' + (e?.message || e); }
+  });
+
+  return el('div', { class: 'set-card', id: 'card-maintenance' }, [
+    el('h3', {}, ['🧰 维护']),
+    el('div', { class: 'b' }, [
+      el('div', { class: 'row wrap' }, [el('span', { class: 'small muted' }, ['剧本']), sel, dupBtn, reportBtn, orphanBtn]),
+      out,
+      orphanBox,
+      el('div', { class: 'hint', style: { marginTop: '6px' }, text: '撞号删除与孤儿清理都需显式确认；清理不可恢复（数据库有备份）。' }),
+    ]),
+  ]);
+}
 
 /**
  * 厂商接入向导（出图 / 视频 / 配音共用）
