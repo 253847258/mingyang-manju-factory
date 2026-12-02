@@ -34,7 +34,8 @@ function safeJson(value, fallback) {
 }
 
 function actorMaps() {
-  const actors = all('SELECT id, name, role_type, gender FROM actors');
+  // 用 SELECT * 兼容老库/夹具（它们可能没有 voice_id 列）
+  const actors = all('SELECT * FROM actors');
   return {
     actors,
     byId: new Map(actors.map((a) => [a.id, a])),
@@ -79,7 +80,8 @@ export function resolveShotPerformance(shot, maps = actorMaps()) {
   return {
     speaker: speaker || '',
     speakerId: actor?.id || null,
-    voiceId: String(shot?.voice_id || '').trim() || null,
+    // 镜头没单独指定音色时，回落到演员档案里的音色（否则配音会走默认音色）
+    voiceId: String(shot?.voice_id || '').trim() || String(actor?.voice_id || '').trim() || null,
     emotion: String(shot?.emotion || '').trim() || '',
     speed: speedForEmotion(shot?.emotion),
   };
@@ -101,6 +103,13 @@ export function syncEpisodePerformances(scriptId, code) {
     if (!String(shot.speaker || '').trim() && perf.speaker) {
       run('UPDATE shots SET speaker = ? WHERE id = ?', perf.speaker, shot.id);
       touched = true;
+    }
+    if (perf.voiceId && !String(shot.voice_id || '').trim()) {
+      // 老库/夹具可能没有 voice_id 列：有则回填，没有就跳过（不能因此让整条链路失败）
+      try {
+        run('UPDATE shots SET voice_id = ? WHERE id = ?', perf.voiceId, shot.id);
+        touched = true;
+      } catch { /* 列不存在：忽略 */ }
     }
     if (perf.speakerId && !chars.includes(perf.speakerId)) {
       chars.push(perf.speakerId);

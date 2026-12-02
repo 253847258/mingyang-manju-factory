@@ -23,10 +23,14 @@ const MALE = ['Eddy (中文（中国大陆）)', 'Reed (中文（中国大陆）
 
 function pickVoice(voiceId) {
   const v = String(voiceId || '').trim();
-  if (v && !/^zh_/.test(v)) return v; // 直接传 say 音色名也支持
-  const pool = /male/i.test(v) && !/female/i.test(v) ? MALE : FEMALE;
-  if (!v) return pool[0];
-  const h = crypto.createHash('sha1').update(v).digest()[0];
+  // 已是本机 say 音色名：直接用
+  if (FEMALE.includes(v) || MALE.includes(v) || /^[A-Za-z][A-Za-z .()\u4e00-\u9fff]*$/.test(v) && /say/i.test(v)) return v;
+  // 表演层可能传 zh_male_xxx / zh_female_xxx
+  let male;
+  if (/^zh_/i.test(v)) male = /male/i.test(v) && !/female/i.test(v);
+  else male = /男|叔|爷|爸|少年|青年|浑厚|低沉|磁性|沙哑|老成|沉稳/.test(v) && !/女|妈|姐|婆|娘|妻|少女/.test(v);
+  const pool = male ? MALE : FEMALE;
+  const h = crypto.createHash('sha1').update(v || 'default').digest()[0];
   return pool[h % pool.length];
 }
 
@@ -64,6 +68,7 @@ const server = http.createServer((req, res) => {
     const text = String(body.text || '').trim().slice(0, 2000);
     if (!text) { res.writeHead(400, { 'content-type': 'application/json' }); res.end(JSON.stringify({ ok: false, error: 'text 不能为空' })); return; }
     const voice = pickVoice(body.voice);
+    console.log(`[tts] voice=${JSON.stringify(body.voice || '')} → ${voice} | ${String(text).slice(0, 24)}`);
     try {
       const audio = sayToMp3({ text, voice, speed: body.speed });
       res.writeHead(200, { 'content-type': 'audio/mpeg', 'content-length': audio.length, 'x-voice': encodeURIComponent(voice) });
