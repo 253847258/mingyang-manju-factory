@@ -93,10 +93,73 @@ export function setPassword({ id, password } = {}) {
   return { ok: true, id };
 }
 
-export function login({ name, password, ttlDays = 7 } = {}) {
+// ── 登录失败限流（内存，不建表）────────────────────────────────────────────
+// 同一 key 每分钟最多 8 次失败：key 优先取账号名，没有名再取 IP。
+// 第 9 次起直接 429，连正确密码也拒（防爆破/防撞库）；成功登录清零。
+export const LOGIN_FAIL_LIMIT = 8;
+export const LOGIN_FAIL_WINDOW_MS = 60_000;
+const LOGIN_THROTTLE_MAX_KEYS = 2000;
+const loginFails = new Map(); // key -> 失败时间戳数组（升序）
+
+function throttleKey({ name, ip } = {}) {
+  const cleanName = String(name ?? '').trim();
+  if (cleanName) return `name:${cleanName}`;
+  const cleanIp = String(ip ?? '').trim();
+  return cleanIp ? `ip:${cleanIp}` : 'anonymous';
+}
+
+function liveFailures(key, now) {
+  const times = (loginFails.get(key) || []).filter((t) => now - t < LOGIN_FAIL_WINDOW_MS);
+  if (times.length) loginFails.set(key, times); else loginFails.delete(key);
+  return times;
+}
+
+function pruneThrottle(now) {
+  for (const key of [...loginFails.keys()]) liveFailures(key, now);
+}
+
+/** 仅供测试：清空限流计数，避免用例之间互相污染。 */
+export function resetLoginThrottle() {
+  loginFails.clear();
+}
+
+/** 当前限流状态（只读，便于观测/测试）。 */
+export function loginThrottleState({ name, ip } = {}, now = Date.now()) {
+  const key = throttleKey({ name, ip });
+  const times = liveFailures(key, now);
+  return {
+    key,
+    failures: times.length,
+    limit: LOGIN_FAIL_LIMIT,
+    blocked: times.length >= LOGIN_FAIL_LIMIT,
+    retryAfterMs: times.length >= LOGIN_FAIL_LIMIT ? Math.max(0, LOGIN_FAIL_WINDOW_MS - (now - times[0])) : 0,
+  };
+}
+
+function tooManyAttempts(retryAfterMs) {
+  const err = new Error('尝试过于频繁，请稍后再试');
+  err.status = 429;
+  err.code = 'TOO_MANY_LOGIN_ATTEMPTS';
+  err.retryAfterMs = Math.max(0, Math.round(retryAfterMs));
+  return err;
+}
+
+export function login({ name, password, ttlDays = 7, ip, now = Date.now() } = {}) {
   ensureAuthSchema();
+  const key = throttleKey({ name, ip });
+  const failures = liveFailures(key, now);
+  if (failures.length >= LOGIN_FAIL_LIMIT) {
+    // 已超限：不再校验密码（正确密码也拒），也不延长窗口
+    throw tooManyAttempts(LOGIN_FAIL_WINDOW_MS - (now - failures[0]));
+  }
   const u = get('SELECT * FROM users WHERE name=? AND disabled=0', String(name || '').trim());
-  if (!u || !verifyPassword(password, u.password_hash)) throw new Error('账号或密码不正确');
+  if (!u || !verifyPassword(password, u.password_hash)) {
+    failures.push(now);
+    loginFails.set(key, failures);
+    if (loginFails.size > LOGIN_THROTTLE_MAX_KEYS) pruneThrottle(now);
+    throw new Error('账号或密码不正确');
+  }
+  loginFails.delete(key); // 成功登录清零
   const payload = {
     uid: u.id, name: u.name, role: u.role,
     projects: JSON.parse(u.projects || '[]'),

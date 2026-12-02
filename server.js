@@ -56,6 +56,7 @@ import { registerAssetRoutes } from './src/routes/assets.js';
 import { registerExecuteGateRoutes } from './src/routes/execute-gate.js';
 import { isLegacyPlanExecution } from './src/execute-gate.js';
 import { registerGovernanceRoutes } from './src/routes/governance.js';
+import { registerMetricsRoutes } from './src/routes/metrics.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEB_DIR = path.join(__dirname, 'web');
@@ -144,6 +145,7 @@ registerGateRoutes(app);  // 生产闸门：剧本硬门禁 / 镜头契约 / 强
 // 定时排产（§10.1）：注册的同时托管 tick 定时器（.unref() 不阻塞退出）。
 // 必须排在 recoverStaleJobs()（第 31 行）之后：否则重启瞬间会把上一次被标记为中断的任务当成「上一轮还在跑」（S-07）。
 registerSchedulesRoutes(app);
+registerMetricsRoutes(app);       // 运行指标：/api/metrics（Prometheus 文本，明文层）
 
 app.get('/api/render/delivery-gate', async (ctx) => {
   ctx.json(await checkDeliveryGate({

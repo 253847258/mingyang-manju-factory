@@ -21,8 +21,136 @@ const state = {
   view: null,           // { mount, unmount }
   meta: null,
   health: null,
+  offline: false,       // /api/health 探测是否失败
   loaded: {},           // moduleId -> module
 };
+
+// ---------------- 全局错误兜底 + 离线提示 ----------------
+const ERROR_BAR_ID = 'global-error-bar';
+const OFFLINE_CHIP_ID = 'offline-chip';
+const seenErrorKeys = new Map();   // 去重：同类错误只累加次数
+let errorBar = null;
+let errorBarMsg = null;
+let errorBarCount = null;
+let healthInFlight = false;
+
+function shortErrorText(value, max = 240) {
+  let text = '';
+  if (value instanceof Error) text = value.message || value.name || 'Error';
+  else if (typeof value === 'string') text = value;
+  else if (value && typeof value === 'object') {
+    text = value.message || value.reason || value.error || '';
+    if (!text) { try { text = JSON.stringify(value); } catch { text = String(value); } }
+  }
+  text = String(text || '未知错误').replace(/\s+/g, ' ').trim();
+  return text.length > max ? text.slice(0, max - 1) + '…' : text;
+}
+
+function dismissGlobalErrors() {
+  if (errorBar) errorBar.style.display = 'none';
+  document.body.classList.remove('gebar-open');
+  seenErrorKeys.clear();   // 关闭后同类错误再次出现应重新提示
+}
+
+function ensureErrorBar() {
+  if (errorBar && document.body.contains(errorBar)) return errorBar;
+  injectStyle('global-error-ui', `
+    #${ERROR_BAR_ID}{position:fixed;top:0;left:0;right:0;z-index:9999;display:flex;align-items:center;gap:10px;height:40px;padding:0 14px;background:linear-gradient(180deg,rgba(127,29,29,.97),rgba(96,22,28,.97));border-bottom:1px solid rgba(255,95,109,.55);box-shadow:0 8px 24px rgba(0,0,0,.45);color:#ffe4e6;font-size:12.5px;}
+    #${ERROR_BAR_ID} .ge-icon{flex:none;font-size:14px;}
+    #${ERROR_BAR_ID} .ge-msg{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;}
+    #${ERROR_BAR_ID} .ge-count{flex:none;padding:1px 8px;border-radius:999px;background:rgba(255,255,255,.16);font-variant-numeric:tabular-nums;font-size:11px;display:none;}
+    #${ERROR_BAR_ID} .ge-close{flex:none;width:24px;height:24px;display:grid;place-items:center;border:1px solid rgba(255,255,255,.22);border-radius:6px;background:rgba(255,255,255,.08);color:#ffe4e6;cursor:pointer;line-height:1;padding:0;}
+    #${ERROR_BAR_ID} .ge-close:hover{background:rgba(255,255,255,.18);}
+    body.gebar-open{padding-top:40px;}
+    body.gebar-open #app{height:calc(100vh - 40px);}
+  `);
+  errorBarMsg = el('span', { class: 'ge-msg', id: 'global-error-message' });
+  errorBarCount = el('span', { class: 'ge-count', id: 'global-error-count' });
+  errorBar = el('div', { id: ERROR_BAR_ID, role: 'alert', 'aria-live': 'assertive' }, [
+    el('span', { class: 'ge-icon', 'aria-hidden': 'true' }, ['⚠️']),
+    errorBarMsg,
+    errorBarCount,
+    el('button', {
+      id: 'global-error-close',
+      class: 'ge-close',
+      type: 'button',
+      title: '关闭错误提示',
+      'aria-label': '关闭错误提示',
+      onclick: dismissGlobalErrors,
+    }, ['✕']),
+  ]);
+  document.body.append(errorBar);
+  return errorBar;
+}
+
+function reportGlobalError(value, kind = 'error', where = '') {
+  const summary = shortErrorText(value);
+  const key = `${kind}|${summary}|${where}`;
+  const prev = seenErrorKeys.get(key);
+  if (prev) {
+    prev.count += 1;
+    prev.at = Date.now();
+  } else {
+    if (seenErrorKeys.size >= 100) seenErrorKeys.delete(seenErrorKeys.keys().next().value);  // 防止无限增长
+    seenErrorKeys.set(key, { count: 1, at: Date.now() });
+  }
+  ensureErrorBar();
+  const count = seenErrorKeys.get(key)?.count || 1;
+  const total = [...seenErrorKeys.values()].reduce((a, x) => a + x.count, 0);
+  errorBarMsg.textContent = summary;
+  errorBarMsg.title = where ? `${summary}\n位置：${where}` : summary;
+  if (count > 1) {
+    errorBarCount.textContent = `×${count}`;
+    errorBarCount.title = `同类错误已出现 ${count} 次（已去重合并）`;
+    errorBarCount.style.display = 'inline-block';
+  } else if (total > 1) {
+    errorBarCount.textContent = `${seenErrorKeys.size} 类 / ${total} 次`;
+    errorBarCount.title = `已捕获 ${seenErrorKeys.size} 类错误、共 ${total} 次（重复错误已合并）`;
+    errorBarCount.style.display = 'inline-block';
+  } else {
+    errorBarCount.textContent = '';
+    errorBarCount.style.display = 'none';
+  }
+  errorBar.style.display = 'flex';
+  document.body.classList.add('gebar-open');
+}
+
+function safeReportGlobalError(value, kind, where) {
+  try { reportGlobalError(value, kind, where); }
+  catch (e) { try { console.error('[app] 全局错误条渲染失败', e); } catch { /* ignore */ } }
+}
+
+// 顶层异常：只上报，不拦截默认控制台输出
+window.onerror = function (message, source, lineno, colno, error) {
+  const where = source ? `${String(source).split('/').pop()}:${lineno ?? '?'}:${colno ?? '?'}` : '';
+  safeReportGlobalError(error || message, 'error', where);
+  return false;
+};
+
+// 未处理的 Promise 拒绝
+window.addEventListener('unhandledrejection', (event) => {
+  safeReportGlobalError(event?.reason || '未处理的 Promise 拒绝', 'rejection');
+});
+
+// 顶栏「后端离线」chip：health 探测失败时显示，恢复后移除
+function renderOfflineChip(err) {
+  const box = document.getElementById('status-chips');
+  if (!box) return;
+  let chip = document.getElementById(OFFLINE_CHIP_ID);
+  if (!state.offline) {
+    if (chip) chip.remove();
+    return;
+  }
+  if (!chip) {
+    chip = el('span', {
+      id: OFFLINE_CHIP_ID,
+      class: 'chip err clickable',
+      onclick: () => refreshStatus(),
+    }, ['🔌 后端离线']);
+    box.prepend(chip);
+  }
+  chip.title = `健康检查失败：${shortErrorText(err)}\n点击立即重试`;
+}
 
 function ctxFor(id) {
   return {
@@ -92,9 +220,12 @@ async function navigate(id, opts = {}) {
 }
 
 async function refreshStatus() {
+  if (healthInFlight) return;   // 避免定时器与手动重试并发
+  healthInFlight = true;
   try {
     const h = await api.get('/api/health');
     state.health = h;
+    state.offline = false;
     const box = document.getElementById('status-chips');
     box.innerHTML = '';
     const llmOk = h.llm?.ready;
@@ -114,6 +245,7 @@ async function refreshStatus() {
         [`📊 `, el('b', { text: `${fmtNum(h.counts?.actors)} 演员` }), ` / ${fmtNum(h.counts?.images)} 图 / ${fmtNum(h.counts?.chapters)} 章 / ${fmtNum(h.counts?.shots)} 镜`]),
       el('span', { class: 'chip', title: '数据目录' }, [el('b', { text: 'v' + h.version })]),
     );
+    renderOfflineChip();   // 后端恢复后清掉残留的离线 chip
     // 队列暂停横幅（预算/额度自动暂停或人工暂停）：全局可见，一眼能看到「为什么不动了」并一键恢复
     try {
       const ps = await (await fetch('/api/queue/state')).json();
@@ -131,8 +263,12 @@ async function refreshStatus() {
       }
     } catch { /* 暂停状态读不到不影响主流程 */ }
   } catch (err) {
-    document.getElementById('status-chips').innerHTML = '';
-    document.getElementById('status-chips').append(el('span', { class: 'chip err' }, ['后端连接失败：' + err.message]));
+    state.offline = true;
+    const box = document.getElementById('status-chips');
+    if (box) box.innerHTML = '';
+    renderOfflineChip(err);
+  } finally {
+    healthInFlight = false;
   }
 }
 
