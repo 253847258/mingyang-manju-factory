@@ -68,6 +68,7 @@ const FAST = [
   'test-order-console.js',
   'test-delivery-package.js',
   'test-publish-check.js',
+  'test-auth.js',
   'test-migrate-assets.js',
   'test-job-checkpoints.js',
   'test-delivery-gate.js',

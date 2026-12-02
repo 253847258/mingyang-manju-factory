@@ -50,6 +50,7 @@ import { registerOrphanRoutes } from './src/routes/orphans.js';
 import { registerOrderConsoleRoutes } from './src/routes/order-console.js';
 import { registerDeliveryPackageRoutes } from './src/routes/delivery-package.js';
 import { registerPublishCheckRoutes } from './src/routes/publish-check.js';
+import { registerAuthRoutes } from './src/routes/auth.js';
 import { registerAssetRoutes } from './src/routes/assets.js';
 import { registerExecuteGateRoutes } from './src/routes/execute-gate.js';
 import { isLegacyPlanExecution } from './src/execute-gate.js';
@@ -107,6 +108,7 @@ registerOrphanRoutes(app);        // 孤儿渲染：盘点 + 显式确认清理�
 registerOrderConsoleRoutes(app);  // 订单控制台：逐集真实进度 + 同步（明文层）
 registerDeliveryPackageRoutes(app); // 交付包：成片+报价单+清单 zip（明文层）
 registerPublishCheckRoutes(app);     // 发布检查：平台硬性要求逐条校验（明文层）
+registerAuthRoutes(app);             // 账号：登录/账号管理/权限判定（明文层）
 registerActorRoutes(app);
 registerRenderRoutes(app);
 registerBridgeRoutes(app);
