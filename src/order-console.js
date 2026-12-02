@@ -36,8 +36,8 @@ export function orderEpisodes(orderId) {
     let shots = 0; let keyframes = 0; let videos = 0; let film = null;
     if (epId) {
       shots = get('SELECT COUNT(*) AS n FROM shots WHERE episode_id=?', epId)?.n || 0;
-      keyframes = get("SELECT COUNT(*) AS n FROM shot_renders WHERE episode_id=? AND kind='keyframe' AND status='done'", epId)?.n || 0;
-      videos = get("SELECT COUNT(*) AS n FROM shot_renders WHERE episode_id=? AND kind='video' AND status='done'", epId)?.n || 0;
+      keyframes = get("SELECT COUNT(DISTINCT shot_id) AS n FROM shot_renders WHERE episode_id=? AND kind='keyframe' AND status='done'", epId)?.n || 0;
+      videos = get("SELECT COUNT(DISTINCT shot_id) AS n FROM shot_renders WHERE episode_id=? AND kind='video' AND status='done'", epId)?.n || 0;
       const f = get('SELECT id, file_path, status, duration FROM episode_films WHERE episode_id=? ORDER BY rowid DESC LIMIT 1', epId);
       if (f) film = { id: f.id, file: f.file_path, status: f.status, duration: f.duration };
     }
