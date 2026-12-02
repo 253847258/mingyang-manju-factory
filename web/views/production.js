@@ -704,10 +704,25 @@ function renderOrderEpisodesPanel() {
       el('div', { class: 'prod-panel-title', text: '订单生产进度' }),
       el('div', { class: 'prod-panel-hint', text: state.episodes ? `${state.episodes.projectId || ''}` : '按集看真实进度' }),
       el('button', { class: 'prod-btn', style: { marginLeft: 'auto' }, 'data-prod-action': 'order-sync' }, ['⟳ 同步进度']),
+      el('button', { class: 'prod-btn', 'data-prod-action': 'order-deliver', title: '成片 + 报价单 + 交付清单打 zip' }, ['📦 交付打包']),
       el('button', { class: 'prod-btn', 'data-prod-action': 'order-refresh' }, ['↻ 刷新']),
     ]),
     renderOrderEpisodesBody(),
   ]);
+}
+
+async function buildDelivery(runId) {
+  const api = ctxRef?.api;
+  if (!api || runId !== session || !state.selectedId) return;
+  try {
+    ctxRef?.toast?.('正在打包成片与报价单…', 'info', 3000);
+    const r = await api.post(`/api/orders/${encodeURIComponent(state.selectedId)}/delivery/build`, { markup: Number(state.quoteMarkup) || 0 });
+    const mb = (Number(r?.bytes) || 0) / 1048576;
+    ctxRef?.toast?.(`交付包已生成：${r?.films ?? 0} 部成片 · ${mb.toFixed(1)} MB${r?.missing?.length ? ` · ${r.missing.length} 集未合成` : ''}`, 'ok', 6000);
+    if (r?.url) window.open(r.url, '_blank');
+  } catch (error) {
+    ctxRef?.toast?.(`打包失败：${error?.message || error}`, 'err', 6000);
+  }
 }
 
 async function syncOrder(runId) {
@@ -1189,6 +1204,7 @@ function onClick(event) {
   if (action === 'select') { void selectOrder(target.dataset.prodId, runId); return; }
   if (action === 'retry-summary' && state.selectedId) { void selectOrder(state.selectedId, runId); return; }
   if (action === 'ep-kf' || action === 'ep-video' || action === 'ep-assemble') { void episodeRender(action, target.dataset.code, runId); return; }
+  if (action === 'order-deliver') { void buildDelivery(runId); return; }
   if (action === 'order-refresh') { void loadOrderEpisodes(runId); return; }
   if (action === 'order-sync') { void syncOrder(runId); return; }
   if (action === 'quote-calc') { void calcQuote(runId); return; }
