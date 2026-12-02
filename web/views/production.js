@@ -121,6 +121,8 @@ function initialState() {
     episodesLoading: false,
     episodesError: '',
     episodeBusy: '',
+    publishCheck: null,
+    publishChecking: false,
     quote: null,
     quoteLoading: false,
     quoteError: '',
@@ -705,10 +707,42 @@ function renderOrderEpisodesPanel() {
       el('div', { class: 'prod-panel-hint', text: state.episodes ? `${state.episodes.projectId || ''}` : '按集看真实进度' }),
       el('button', { class: 'prod-btn', style: { marginLeft: 'auto' }, 'data-prod-action': 'order-sync' }, ['⟳ 同步进度']),
       el('button', { class: 'prod-btn', 'data-prod-action': 'order-deliver', title: '成片 + 报价单 + 交付清单打 zip' }, ['📦 交付打包']),
+      el('button', { class: 'prod-btn', 'data-prod-action': 'order-publish-check', ...(state.publishChecking ? { disabled: 'true' } : {}) }, ['✅ 发布检查']),
       el('button', { class: 'prod-btn', 'data-prod-action': 'order-refresh' }, ['↻ 刷新']),
     ]),
     renderOrderEpisodesBody(),
+    renderPublishCheck(),
   ]);
+}
+
+function renderPublishCheck() {
+  const r = state.publishCheck;
+  if (!r) return el('div');
+  const items = r.items || [];
+  return el('div', { style: { padding: '10px 14px', borderTop: '1px solid var(--line,#2a2a36)', fontSize: '12px', display: 'flex', flexDirection: 'column', gap: '4px' } }, [
+    el('div', { style: { fontWeight: '600' }, text: `发布检查 · ${r.platformLabel}：通过 ${r.passed}/${r.checked} 集${r.allPass ? ' · 全部达标 ✅' : ' · 有未达标项'}` }),
+    ...items.map((x) => el('div', { style: { display: 'flex', gap: '8px', alignItems: 'baseline' } }, [
+      el('span', { style: { width: '80px', color: x.ok ? '#34d399' : '#f87171' }, text: `${x.code} ${x.skipped ? '未合成' : x.ok ? '✓' : '✗'}` }),
+      x.skipped ? null : el('span', { style: { color: 'var(--muted,#8b8b9c)' }, text: `${x.video?.width || 0}×${x.video?.height || 0} · ${Math.round(x.duration || 0)}s · ${x.mb || 0}MB` }),
+      x.skipped ? null : el('span', { style: { color: '#f87171' }, text: (x.checks || []).filter((c) => !c.pass).map((c) => `${c.label}（${c.detail}）`).join('；') }),
+    ])),
+  ]);
+}
+
+async function runPublishCheck(runId) {
+  const api = ctxRef?.api;
+  if (!api || runId !== session || !state.selectedId || state.publishChecking) return;
+  state.publishChecking = true; render();
+  try {
+    const r = await api.get(`/api/publish/check-order?order=${encodeURIComponent(state.selectedId)}&platform=douyin`);
+    if (runId !== session) return;
+    state.publishCheck = r;
+    ctxRef?.toast?.(`发布检查：通过 ${r.passed}/${r.checked} 集${r.allPass ? '（全部达标）' : ''}`, r.allPass ? 'ok' : 'warn', 5000);
+  } catch (error) {
+    ctxRef?.toast?.(`发布检查失败：${error?.message || error}`, 'err');
+  } finally {
+    state.publishChecking = false; render();
+  }
 }
 
 async function buildDelivery(runId) {
@@ -1205,6 +1239,7 @@ function onClick(event) {
   if (action === 'retry-summary' && state.selectedId) { void selectOrder(state.selectedId, runId); return; }
   if (action === 'ep-kf' || action === 'ep-video' || action === 'ep-assemble') { void episodeRender(action, target.dataset.code, runId); return; }
   if (action === 'order-deliver') { void buildDelivery(runId); return; }
+  if (action === 'order-publish-check') { void runPublishCheck(runId); return; }
   if (action === 'order-refresh') { void loadOrderEpisodes(runId); return; }
   if (action === 'order-sync') { void syncOrder(runId); return; }
   if (action === 'quote-calc') { void calcQuote(runId); return; }
