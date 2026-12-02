@@ -23,6 +23,7 @@ export function registerTailRoutes(app) {
     ctx.json(linkTailFrames({
       scriptId,
       code: body.code || null,
+      codes: body.codes ?? null, // 多集：数组（或逗号串）一次补；为空沿用 code/全剧本
       overwrite: body.overwrite === true,
       sameSceneOnly: body.sameSceneOnly === true,
     }));

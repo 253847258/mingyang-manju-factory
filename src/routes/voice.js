@@ -1,6 +1,6 @@
 // 配音选角 HTTP 面（明文层）
 import { badRequest } from '../http.js';
-import { VOICE_CATALOG, assignVoices, voiceReadiness } from '../voice-cast.js';
+import { VOICE_CATALOG, assignVoices, setActorVoice, voiceReadiness } from '../voice-cast.js';
 
 const route = (label, handler) => async (ctx) => {
   try { await handler(ctx); } catch (error) {
@@ -17,6 +17,13 @@ export function registerVoiceRoutes(app) {
   app.post('/api/voice/assign', route('分配音色失败', async (ctx) => {
     const body = (await ctx.body()) || {};
     ctx.json(assignVoices({ actorIds: Array.isArray(body.actorIds) ? body.actorIds : null, overwrite: body.overwrite === true }));
+  }));
+
+  // 单角色改音色：body = { voiceId }
+  app.put('/api/voice/actor/:id', route('修改演员音色失败', async (ctx) => {
+    const body = (await ctx.body()) || {};
+    if (!body.voiceId) throw badRequest('需要 voiceId 参数');
+    ctx.json(setActorVoice(ctx.params?.id, body.voiceId));
   }));
 
   app.get('/api/voice/readiness', route('读取配音就绪度失败', async (ctx) => {

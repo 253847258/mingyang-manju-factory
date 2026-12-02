@@ -107,13 +107,48 @@ export function syncCosts({ dryRun = false } = {}) {
   };
 }
 
-/** 成本汇总：按阶段 + 按集 + 合计。scope 支持 projectId(script_id) / episodeId。 */
-export function costSummary({ projectId = null, episodeId = null } = {}) {
+// 剧本/时间列在不同版本的库里叫法不同：本项目 cost_ledger 是 project_id / created_at
+//（recordCost 把 script_id 写进 project_id），外部老库可能是 script_id / at。按实际列取。
+function costColumns() {
+  let names = new Set();
+  try { names = new Set(all('PRAGMA table_info(cost_ledger)').map((c) => c.name)); } catch { /* 探不到就按本项目口径 */ }
+  return {
+    script: names.has('script_id') ? 'script_id' : 'project_id',
+    at: names.has('at') ? 'at' : 'created_at',
+  };
+}
+
+// 纯日期补成当天边界：from 取 00:00:00.000，to 取 23:59:59.999（否则 to=2026-01-01 会漏掉当天）。
+function normalizeTimeBound(value, { endOfDay = false } = {}) {
+  if (value === null || value === undefined) return null;
+  const text = String(value).trim();
+  if (!text) return null;
+  const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(text);
+  const iso = dateOnly ? `${text}T${endOfDay ? '23:59:59.999' : '00:00:00.000'}Z` : text;
+  if (Number.isNaN(Date.parse(iso))) throw new Error(`时间过滤格式不正确：${text}`);
+  return iso;
+}
+
+/**
+ * 成本汇总：按阶段 + 按集 + 合计。
+ * scope：projectId(script_id) / episodeId 为旧口径；scriptId / from / to 为新增可选过滤。
+ * 不传新过滤时 SQL 与返回结构与旧版完全一致。
+ */
+export function costSummary({ projectId = null, episodeId = null, scriptId = null, from = null, to = null } = {}) {
   ensureCostSchema();
   const where = [];
   const params = [];
   if (projectId) { where.push('project_id = ?'); params.push(projectId); }
   if (episodeId) { where.push('episode_id = ?'); params.push(episodeId); }
+  const normalizedScriptId = scriptId === null || scriptId === undefined ? null : (String(scriptId).trim() || null);
+  const fromAt = normalizeTimeBound(from);
+  const toAt = normalizeTimeBound(to, { endOfDay: true });
+  if (normalizedScriptId || fromAt || toAt) {
+    const cols = costColumns();
+    if (normalizedScriptId) { where.push(`${cols.script} = ?`); params.push(normalizedScriptId); }
+    if (fromAt) { where.push(`${cols.at} >= ?`); params.push(fromAt); }
+    if (toAt) { where.push(`${cols.at} <= ?`); params.push(toAt); }
+  }
   const sql = `SELECT stage, currency, COUNT(*) AS rows, SUM(amount) AS amount
                FROM cost_ledger ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
                GROUP BY stage, currency ORDER BY amount DESC`;
@@ -131,9 +166,14 @@ export function costSummary({ projectId = null, episodeId = null } = {}) {
   }));
   const total = byStage.filter((x) => x.currency === (byStage[0]?.currency || 'CNY'))
     .reduce((n, x) => n + x.amount, 0);
+  // 旧口径保持 {projectId, episodeId}；新过滤只在传入时出现，避免无参数输出变化。
+  const scope = { projectId, episodeId };
+  if (normalizedScriptId) scope.scriptId = normalizedScriptId;
+  if (fromAt) scope.from = fromAt;
+  if (toAt) scope.to = toAt;
   return {
     ok: true,
-    scope: { projectId, episodeId },
+    scope,
     total: Math.round(total * 1e6) / 1e6,
     currency: byStage[0]?.currency || 'CNY',
     byStage,

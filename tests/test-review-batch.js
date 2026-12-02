@@ -1,4 +1,4 @@
-// 批量审核自测：范围筛选 / 只动 draft / 审计留痕 / 总览计数
+// 批量审核自测：范围筛选 / 只动 draft / 审计留痕 / 总览计数 / 审核报告
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -9,7 +9,7 @@ process.env.FACTORY_DB = DB;
 for (const s of ['', '-wal', '-shm']) { try { fs.unlinkSync(DB + s); } catch { /* ignore */ } }
 
 const { migrate, run, all } = await import('../src/db.js');
-const { batchReviewEpisodes, reviewOverviewAll } = await import('../src/review-tools.js');
+const { batchReviewEpisodes, reviewOverviewAll, reviewReportMarkdown } = await import('../src/review-tools.js');
 const { ensureReviewSchema } = await import('../src/script-review.js');
 
 migrate();
@@ -57,6 +57,42 @@ run("INSERT INTO script_episodes(id, script_id, season, episode, code, title, st
 batchReviewEpisodes('SC-B1', { codes: ['S01E001'], reviewer: '自检', onlyDraft: false });
 const dup = all("SELECT id, review_status FROM script_episodes WHERE script_id='SC-B1' AND code='S01E001' ORDER BY id");
 ok('同集号重复时按 id 全部通过', dup.length >= 2 && dup.every((r) => r.review_status === 'approved'), JSON.stringify(dup));
+
+// ── 审核报告（Markdown）：总览计数 / 每集一行 / 底部审计条数 ──
+const ovEnd = reviewOverviewAll('SC-B1');
+const md = reviewReportMarkdown('SC-B1');
+const rowLines = md.split('\n').filter((l) => /^\| S\d+E\d+ \|/.test(l));
+ok('报告是 Markdown 表格且每集一行', md.startsWith('# 审核报告') && rowLines.length === ovEnd.total,
+  JSON.stringify({ rows: rowLines.length, total: ovEnd.total }));
+ok('报告含全部集号', ovEnd.episodes.every((ep) => md.includes(`| ${ep.code} |`)),
+  JSON.stringify(ovEnd.episodes.map((e) => e.code)));
+ok('报告含状态计数（approved=6）', ovEnd.counts.approved === 6 && md.includes(`状态计数：draft=${ovEnd.counts.draft || 0} · review=${ovEnd.counts.review || 0} · approved=6 · locked=${ovEnd.counts.locked || 0}`),
+  JSON.stringify(ovEnd.counts));
+ok('报告每行带状态/审核人/时间/镜头数', rowLines.every((l) => l.split('|').length === 8)
+  && rowLines.some((l) => l.includes('| S01E004 |') && l.includes('| 自检 |') && /\| 1 \|$/.test(l)),
+  JSON.stringify(rowLines[0]));
+const auditN = all("SELECT COUNT(*) AS n FROM audit_log WHERE action='review:batch'")[0].n;
+ok('报告底部审计条数与库一致', auditN === 9 && md.includes(`审计条数（review:batch）：${auditN}`), `db=${auditN}`);
+
+// 路由层：GET /api/scripts/:id/review-report.md 必须以 text/markdown 返回同一份内容
+const { createApp } = await import('../src/http.js');
+const { registerReviewToolsRoutes } = await import('../src/routes/review-tools.js');
+const { app } = createApp();
+registerReviewToolsRoutes(app);
+const reportRoute = app.routes.find((r) => r.method === 'GET' && r.pattern === '/api/scripts/:id/review-report.md');
+const chunks = []; let head = null;
+const res = { writeHead(code, headers) { head = { code, ...headers }; }, end(buf) { chunks.push(Buffer.isBuffer(buf) ? buf : Buffer.from(String(buf))); } };
+if (reportRoute) await reportRoute.handler({ params: { id: 'SC-B1' }, res, json() { throw new Error('报告不应走 ctx.json'); } });
+const served = Buffer.concat(chunks).toString('utf8');
+ok('路由以 text/markdown 返回报告', !!reportRoute && head?.code === 200
+  && head['content-type'] === 'text/markdown; charset=utf-8' && head['content-length'] === Buffer.byteLength(served),
+  JSON.stringify(head));
+const stripTime = (s) => s.replace(/^- 生成时间：.*$/m, '');
+ok('路由返回内容与 reviewReportMarkdown 一致', stripTime(served) === stripTime(md) && served.includes('| S01E001 |'));
+
+let threw = '';
+try { reviewReportMarkdown('SC-NONE'); } catch (error) { threw = error.message; }
+ok('无分集的剧本报错而不是返回空报告', threw.includes('没有分集'), threw);
 
 console.log(`\n=== 结果：${pass} 通过 / ${fail} 失败 ===`);
 process.exit(fail ? 1 : 0);

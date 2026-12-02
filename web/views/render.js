@@ -246,6 +246,21 @@ input.rd-inp[type=range] { padding:0; }
 .rd-films-list { display:flex; flex-direction:column; gap:7px; max-height:44vh; overflow:auto; }
 .rd-fitem { border:1px solid var(--line); background:var(--panel-2); border-radius:8px; padding:8px 10px; display:flex; gap:9px; align-items:center; flex-wrap:wrap; font-size:12px; }
 .rd-fitem code { font-family:var(--mono); font-size:10.5px; color:var(--accent-3); word-break:break-all; }
+/* ---- 失败归因卡 ---- */
+.rd-ops-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:8px; margin-top:9px; }
+.rd-ops-cell { background:var(--panel-2); border:1px solid var(--line); border-radius:8px; padding:8px 11px; }
+.rd-ops-cell > span { display:block; font-size:10.5px; color:var(--muted); }
+.rd-ops-num { display:inline-block; font-family:var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-size:20px; line-height:1.35; font-weight:700; font-variant-numeric:tabular-nums; letter-spacing:.4px; }
+.rd-ops-num.rd-bad { color:var(--err); }
+.rd-ops-cell .rd-ops-num { font-size:22px; }
+.rd-ops-cols { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:9px; margin-top:9px; }
+.rd-ops-col { border:1px solid var(--line); background:var(--panel-2); border-radius:8px; padding:8px 10px; min-width:0; }
+.rd-ops-h { font-size:10.5px; color:var(--muted); margin-bottom:5px; letter-spacing:.3px; }
+.rd-ops-item { display:flex; justify-content:space-between; gap:8px; align-items:baseline; font-size:11.5px; line-height:1.7; }
+.rd-ops-key { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
+.rd-ops-item > b { font-family:var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-variant-numeric:tabular-nums; color:var(--text); }
+.rd-ops-plan { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:9px; padding:7px 10px; font-size:11.5px; border:1px solid var(--accent); background:rgba(109,140,255,.10); border-radius:8px; }
+.rd-ops-plan .rd-ops-num { font-size:15px; }
 `;
 
 function injectStyle() {
@@ -282,11 +297,14 @@ export function mount(el, ctx) {
     allFilms: null, showAllFilms: false,
     finish: defaultFinish(), finishDirty: false, detectedFont: '', tts: {}, finishLoaded: false,
     pipe: null, reviewAck: new Set(), reviewMap: {},
+    // 失败归因：digest 只读汇总 + dry-run 重排预览（绝不提交任务、不写库）
+    ops: { status: 'loading', loading: false, data: null, error: '', busy: false, retry: null, retryErr: '' },
   };
   root.innerHTML = SHELL;
   root.addEventListener('click', onClick);
   root.addEventListener('change', onChange);
   loadFinishStatus();
+  loadFailureDigest();
   loadOverview(true).then(attachRunningJobs);
 }
 
@@ -560,7 +578,7 @@ function renderMain() {
   if (!box || !S) return;
   if (!S.board) { box.innerHTML = welcome(); return; }
   box.innerHTML = [
-    headCard(), toolbarCard(), noticeCard(), statsCard(), filterCard(), gridCard(), filmsCard(),
+    headCard(), toolbarCard(), noticeCard(), statsCard(), failureAttributionCard(), filterCard(), gridCard(), filmsCard(),
   ].join('');
 }
 
@@ -726,6 +744,141 @@ function statsCard() {
       </div>
     </div>
   </div>`;
+}
+
+// ---------------- 失败归因（render-ops） ----------------
+/** byKind.key 的中文名（后端目前只会给 keyframe / video） */
+const OPS_KIND_NAME = { keyframe: '关键帧', video: '视频', assemble: '合成', pipeline: '流水线' };
+
+/** 失败归因卡：未解决失败 / 幽灵记录 / 按类型 / 按集 Top5 / 按错误 Top3。
+ *  数据来自 GET /api/render-ops/digest（只读汇总）；「预览重排」只 POST dryRun=true，绝不提交任务。 */
+function failureAttributionCard() {
+  return `<div class="rd-card" id="rd-ops-card" data-card="failure-attribution">${failureAttributionBody()}</div>`;
+}
+
+function opsList(list, limit, fmt) {
+  const rows = (Array.isArray(list) ? list : []).slice(0, limit);
+  if (!rows.length) return '<div class="rd-ops-item rd-muted"><span class="rd-ops-key">—</span><b>0</b></div>';
+  return rows.map((r) => `<div class="rd-ops-item" data-key="${attr(r.key)}">
+      <span class="rd-ops-key" title="${attr(r.key)}">${esc(fmt ? fmt(r.key) : r.key)}</span><b>${num(r.count)}</b>
+    </div>`).join('');
+}
+
+function failureAttributionBody() {
+  const o = S?.ops || { status: 'loading', loading: false, data: null, error: '', busy: false, retry: null, retryErr: '' };
+  const head = `<div class="rd-head">
+      <div>
+        <div class="rd-title">🧯 失败归因 <span class="rd-tag">全部剧本</span>${o.loading && o.data ? '<span class="rd-tag rd-acc">刷新中…</span>' : ''}</div>
+        <div class="rd-sub"><span>只看「最新一次仍是失败」的记录；幽灵记录 = 镜头已被删/重生成，没有可重排的对象</span></div>
+      </div>
+      <div class="rd-row">
+        <button class="rd-btn rd-sm" data-act="ops-preview"${o.busy ? ' disabled' : ''} title="只算重排计划（dryRun=true）：不提交任务、不写库、不花钱">🔁 ${o.busy ? '试算中…' : '预览重排'}</button>
+        <button class="rd-btn rd-sm" data-act="ops-digest"${o.loading ? ' disabled' : ''} title="用 GET /api/render-ops/digest 重新读取失败归因">⟳ 刷新</button>
+      </div>
+    </div>`;
+
+  if (!o.data) {
+    if (o.status === 'error') {
+      return `${head}<div class="rd-errbox" style="margin-top:9px" data-state="error">
+        <span>⚠ 读取失败归因失败：${esc(o.error || '未知错误')}</span>
+        <button class="rd-btn rd-sm" data-act="ops-digest">重试</button>
+      </div>`;
+    }
+    return `${head}<div class="rd-empty" style="margin-top:9px" data-state="loading">读取失败归因…</div>`;
+  }
+
+  const d = o.data;
+  const total = num(d.total);
+  const orphaned = num(d.orphaned);
+  const retry = o.retry;
+  const blocked = (retry && Array.isArray(retry.blocked)) ? retry.blocked : [];
+  const blockedText = blocked.slice(0, 4)
+    .map((b) => `${b.code || b.scriptId || '?'}（${b.reason || '未通过审核'}）`).join('；');
+  const staleErr = o.status === 'error'
+    ? `<div class="rd-errbox" style="margin-top:9px" data-state="error">
+        <span>⚠ 刷新失败归因失败：${esc(o.error || '未知错误')}（下方为上次结果）</span>
+        <button class="rd-btn rd-sm" data-act="ops-digest">重试</button>
+      </div>`
+    : '';
+
+  return `${head}${staleErr}
+    <div class="rd-ops-grid">
+      <div class="rd-ops-cell" data-metric="total" title="最新一次仍是失败、且镜头仍存在的渲染记录数"><span>未解决失败</span><b class="rd-ops-num${total ? ' rd-bad' : ''}">${total}</b></div>
+      <div class="rd-ops-cell" data-metric="orphaned" title="失败记录对应的镜头已被删除/重生成：无重排对象，只需知悉"><span>幽灵记录</span><b class="rd-ops-num">${orphaned}</b></div>
+      <div class="rd-ops-cell" data-metric="uniqueShots" title="未解决失败涉及的镜头数（一镜可能同时有出图与出片失败）"><span>涉及镜头</span><b class="rd-ops-num">${num(d.uniqueShots)}</b></div>
+    </div>
+    ${o.retryErr ? `<div class="rd-errbox" style="margin-top:9px" data-retry="error">
+      <span>⚠ 预览重排失败：${esc(o.retryErr)}</span>
+      <button class="rd-btn rd-sm" data-act="ops-preview">重试</button>
+    </div>` : ''}
+    ${retry ? `<div class="rd-ops-plan" data-retry="plan">
+      <span>计划重排 <b class="rd-ops-num">${num(retry.planned)}</b> 集 · <b class="rd-ops-num">${num(retry.shots)}</b> 镜</span>
+      <span class="rd-tag rd-acc">dry-run · 未提交</span>
+      ${blocked.length
+        ? `<span class="rd-muted" data-blocked="${blocked.length}">⛔ ${blocked.length} 集被审核闸门拦住：${esc(blockedText)}${blocked.length > 4 ? ' …' : ''}</span>`
+        : '<span class="rd-muted">没有审核闸门拦截</span>'}
+    </div>` : ''}
+    ${total === 0 ? `<div class="rd-empty" style="margin-top:9px" data-state="empty">没有未解决失败</div>` : `
+    <div class="rd-ops-cols">
+      <div class="rd-ops-col" data-list="byKind">
+        <div class="rd-ops-h">按类型</div>
+        ${opsList(d.byKind, 99, (k) => OPS_KIND_NAME[k] || k)}
+      </div>
+      <div class="rd-ops-col" data-list="byEpisode">
+        <div class="rd-ops-h">按集 Top5</div>
+        ${opsList(d.byEpisode, 5)}
+      </div>
+      <div class="rd-ops-col" data-list="byError">
+        <div class="rd-ops-h">按错误 Top3</div>
+        ${opsList(d.byError, 3)}
+      </div>
+    </div>`}`;
+}
+
+/** 只重画失败归因卡，避免整页重排导致缩略图重新加载 */
+function paintFailureCard() {
+  const box = q('#rd-ops-card');
+  if (box) box.innerHTML = failureAttributionBody();
+}
+
+async function loadFailureDigest() {
+  if (!S || S.ops.loading) return;
+  S.ops.loading = true;
+  S.ops.error = '';
+  paintFailureCard();
+  try {
+    const r = await ctxRef.api.get('/api/render-ops/digest');
+    if (!S) return;
+    S.ops.data = r || null;
+    S.ops.status = 'ok';
+  } catch (e) {
+    if (!S) return;
+    S.ops.status = 'error';
+    S.ops.error = e.message || String(e);
+  } finally {
+    if (S) { S.ops.loading = false; paintFailureCard(); }
+  }
+}
+
+/** 预览重排：只 POST dryRun=true，把「计划几集/几镜」与审核闸门拦截摆出来，不提交任何任务 */
+async function previewFailureRetry() {
+  if (!S || S.ops.busy) return;
+  S.ops.busy = true;
+  S.ops.retryErr = '';
+  paintFailureCard();
+  try {
+    const r = await ctxRef.api.post('/api/render-ops/retry', { dryRun: true, kind: 'keyframe' });
+    if (!S) return;
+    if (r && r.ok === false) throw new Error(r.error || '后端拒绝了重排预览');
+    S.ops.retry = r || null;
+    toast(`预览重排：计划 ${num(r?.planned)} 集 / ${num(r?.shots)} 镜（dry-run，未提交）`, 'ok', 4200);
+  } catch (e) {
+    if (!S) return;
+    S.ops.retry = null;
+    S.ops.retryErr = e.message || String(e);
+  } finally {
+    if (S) { S.ops.busy = false; paintFailureCard(); }
+  }
 }
 
 function filterCard() {
@@ -3059,8 +3212,15 @@ function onClick(e) {
 
   switch (act) {
     case 'refresh':
+      loadFailureDigest();
       loadOverview();
       toast('已刷新', 'ok');
+      break;
+    case 'ops-digest':
+      loadFailureDigest();
+      break;
+    case 'ops-preview':
+      previewFailureRetry();
       break;
     case 'del-film': {
       const id = hit.dataset.film;

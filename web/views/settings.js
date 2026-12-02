@@ -33,6 +33,14 @@ const SET_CSS = `
 .mm-verdict.mm-bad { border-color: rgba(255,95,109,.45); color: #ffb3b9; }
 .mm-issue { border-left: 3px solid rgba(245,181,68,.7); padding: 3px 0 3px 8px; margin: 5px 0; font-size: 12px; }
 .mm-issue.error { border-left-color: rgba(255,95,109,.85); }
+/* 后端健康：出图 / 视频 / 配音三行，绿点可达、红点不可达 */
+.bh-list { display: flex; flex-direction: column; }
+.bh-row { display: flex; flex-direction: column; gap: 4px; padding: 8px 2px; border-bottom: 1px dashed rgba(255,255,255,.055); }
+.bh-row:last-child { border-bottom: 0; }
+.bh-head { display: flex; align-items: center; gap: 8px; font-size: 12.5px; }
+.bh-dot { font-size: 13px; line-height: 1; }
+.bh-who { font-weight: 600; min-width: 30px; }
+.bh-err { color: #ffb3b9; }
 `;
 
 export function unmount() { C = null; rootEl = null; }
@@ -67,7 +75,7 @@ async function load() {
   catch (e) { mm = { error: e.message || String(e) }; }
   const meta = C?.meta || {};
   grid.innerHTML = '';
-  grid.append(llmCard(cfg, health), modelMatrixCard(mm), imageCard(cfg, health), videoCard(cfg, health), ttsCard(cfg, health), dataCard(health), helpCard(), contactCard());
+  grid.append(llmCard(cfg, health), modelMatrixCard(mm), imageCard(cfg, health), videoCard(cfg, health), ttsCard(cfg, health), backendHealthCard(), dataCard(health), helpCard(), contactCard());
 }
 
 // ---------------- LLM ----------------
@@ -913,6 +921,100 @@ function ttsCard(cfg, health) {
   ]);
   renderDetail();
   return el('div', { class: 'set-card' }, [el('h3', {}, ['🔊 配音后端（TTS）']), body]);
+}
+
+// ---------------- 后端健康 ----------------
+// 只读、不改配置：GET /api/health/backends 回 { ok, checkedAt, cached,
+//   image|video|tts: { backend, local, reachable, latencyMs, url, status?, error? } }
+// 服务端缓存 30s；「重新探测」带 ?force=1 绕缓存，拿到结果后重绘本卡片（不动其它卡片）。
+const BH_ROWS = [
+  { key: 'image', label: '出图' },
+  { key: 'video', label: '视频' },
+  { key: 'tts', label: '配音' },
+];
+const BH_OK = '#35d07f';
+const BH_BAD = '#ff5f6d';
+
+/** 延迟文案：本地后端不走网络，直接标「本地」；远端没有数值时退回「—」。 */
+function bhLatencyText(b) {
+  if (b?.local) return '本地后端';
+  const ms = Number(b?.latencyMs);
+  if (b?.latencyMs === null || b?.latencyMs === undefined || !Number.isFinite(ms)) return '—';
+  return `${Math.round(ms)}ms`;
+}
+
+function backendHealthCard() {
+  const list = el('div', { class: 'bh-list', id: 'bh-list' });
+  const foot = el('div', { class: 'hint', id: 'bh-foot', text: '正在探测出图 / 视频 / 配音后端…' });
+  // data-act 供自动化点名；onclick 走 force=1 真实重探，再重绘三行
+  const btn = el('button', { class: 'btn sm', id: 'bh-reprobe', 'data-act': 'health-backends-reprobe', onclick: () => refresh(true) }, ['↻ 重新探测']);
+  let state = null; // 本卡片自己的探测结果，不写回 ctx（设置页其它区块不依赖它）
+
+  function renderRow({ key, label }) {
+    // 单类后端缺失时按「不可达」展示，保证三行恒定存在（便于自动化点名）
+    const b = (state && state[key]) || {};
+    const ok = b.reachable === true;
+    const color = ok ? BH_OK : BH_BAD;
+    const status = ok ? '可达' : '不可达';
+    const latency = bhLatencyText(b);
+    const head = el('div', { class: 'bh-head' }, [
+      el('span', { class: 'bh-dot', id: `bh-dot-${key}`, style: { color }, title: status, text: '●' }),
+      el('span', { class: 'bh-who', text: label }),
+      el('span', { id: `bh-status-${key}`, style: { color, fontSize: '12px' }, text: status }),
+      el('span', { class: 'small muted', id: `bh-backend-${key}`, text: b.backend || 'none' }),
+      el('div', { class: 'grow' }),
+      el('span', { class: 'small muted', id: `bh-latency-${key}`, text: b.status ? `HTTP ${b.status} · ${latency}` : latency }),
+    ]);
+    const lines = [head];
+    // 不可达必须给出 error 与 url（排障只看这一张卡就够）
+    if (!ok) {
+      lines.push(el('div', { class: 'hint bh-err', id: `bh-error-${key}`, text: '错误：' + (b.error || '未知错误') }));
+      lines.push(el('div', { class: 'hint', id: `bh-url-${key}`, text: '地址：' + (b.url || '未配置') }));
+    } else if (b.url) {
+      lines.push(el('div', { class: 'hint', id: `bh-url-${key}`, text: '地址：' + b.url }));
+    }
+    return el('div', { class: 'bh-row', id: `bh-row-${key}`, dataset: { be: key, reachable: ok ? '1' : '0' } }, lines);
+  }
+
+  function render() {
+    list.innerHTML = '';
+    for (const row of BH_ROWS) list.append(renderRow(row));
+  }
+
+  async function refresh(force) {
+    btn.disabled = true;
+    const old = btn.textContent;
+    btn.textContent = '探测中…';
+    if (!list.childElementCount) list.append(el('div', { class: 'hint', text: '正在探测…' }));
+    try {
+      // force=true 时加 ?force=1：后端忽略 30s 缓存，重新打三类后端
+      const data = await api.get('/api/health/backends' + (force ? '?force=1' : ''));
+      state = data || {};
+      render();
+      const cached = state.cached ? '缓存结果（30 秒内）' : '实时探测';
+      foot.textContent = `探测时间：${fmtDate(state.checkedAt)} · ${cached}`;
+    } catch (e) {
+      // 失败时保留上一次结果（若有），错误单独一条，避免整卡变空白
+      list.innerHTML = '';
+      list.append(el('div', { class: 'result-box', id: 'bh-error', text: '✗ 读取后端健康失败：' + (e?.message || e) }));
+      if (state) for (const row of BH_ROWS) list.append(renderRow(row));
+      foot.textContent = '';
+    } finally {
+      btn.disabled = false;
+      btn.textContent = old || '↻ 重新探测';
+    }
+  }
+
+  const card = el('div', { class: 'set-card', id: 'card-backend-health' }, [
+    el('h3', {}, ['🩺 后端健康']),
+    el('div', { class: 'b' }, [
+      list,
+      el('div', { class: 'row wrap' }, [btn, el('span', { class: 'small muted' }, ['强制重探三类后端，不读 30 秒缓存'])]),
+      foot,
+    ]),
+  ]);
+  refresh(false);
+  return card;
 }
 
 

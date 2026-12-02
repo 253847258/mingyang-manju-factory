@@ -89,3 +89,49 @@ export function reviewOverviewAll(scriptId) {
   for (const r of rows) counts[r.review_status || 'draft'] = (counts[r.review_status || 'draft'] || 0) + 1;
   return { ok: true, scriptId, total: rows.length, counts, episodes: rows };
 }
+
+/** 本剧本下 review:batch 审计条数（按集 id 归属，避免同集号重复时串账）。 */
+function countBatchAudits(scriptId) {
+  try {
+    ensureAuditTable();
+    const row = all(`SELECT COUNT(*) AS n FROM audit_log
+                     WHERE action='review:batch'
+                       AND entity_id IN (SELECT id FROM script_episodes WHERE script_id=?)`, scriptId)[0];
+    return Number(row?.n) || 0;
+  } catch { return 0; }
+}
+
+const cell = (v) => String(v ?? '').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ').trim();
+
+/**
+ * 审核报告（Markdown）：总览状态计数 + 每集一行（集号/标题/状态/审核人/时间/镜头数）+ 底部审计条数。
+ * 返回字符串，路由层直接以 text/markdown 下发；只读，不写库。
+ */
+export function reviewReportMarkdown(scriptId) {
+  ensureReviewSchema();
+  const ov = reviewOverviewAll(scriptId);
+  if (!ov.total) throw new Error(`剧本 ${scriptId} 下没有分集`);
+  let scriptTitle = '';
+  try {
+    const row = all('SELECT title FROM scripts WHERE id=?', scriptId)[0];
+    scriptTitle = String(row?.title || '');
+  } catch { /* 旧库没有 scripts 表时留空 */ }
+  const auditCount = countBatchAudits(scriptId);
+  const countsLine = REVIEW_STATUSES.map((s) => `${s}=${ov.counts[s] || 0}`).join(' · ');
+  const lines = [
+    `# 审核报告 · ${scriptTitle || scriptId}`,
+    '',
+    `- 剧本：${scriptId}${scriptTitle ? `（${scriptTitle}）` : ''}`,
+    `- 集数：${ov.total}`,
+    `- 状态计数：${countsLine}`,
+    `- 生成时间：${nowISO()}`,
+    '',
+    '| 集号 | 标题 | 状态 | 审核人 | 审核时间 | 镜头数 |',
+    '| --- | --- | --- | --- | --- | --- |',
+  ];
+  for (const ep of ov.episodes) {
+    lines.push(`| ${cell(ep.code)} | ${cell(ep.title)} | ${cell(ep.review_status || 'draft')} | ${cell(ep.reviewer)} | ${cell(ep.reviewed_at)} | ${Number(ep.shots) || 0} |`);
+  }
+  lines.push('', `- 审计条数（review:batch）：${auditCount}`, '');
+  return lines.join('\n');
+}

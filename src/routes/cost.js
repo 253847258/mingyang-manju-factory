@@ -22,7 +22,11 @@ export function registerCostRoutes(app) {
   app.get('/api/cost/summary', route('读取成本汇总失败', async (ctx) => {
     const projectId = ctx.query?.project || ctx.query?.script || null;
     const episodeId = ctx.query?.episode || null;
-    ctx.json(costSummary({ projectId, episodeId }));
+    // 新增过滤：同名 query 透传给 costSummary（scriptId 按剧本、from/to 按入账时间）
+    const scriptId = ctx.query?.scriptId || ctx.query?.script_id || null;
+    const from = ctx.query?.from || null;
+    const to = ctx.query?.to || null;
+    ctx.json(costSummary({ projectId, episodeId, scriptId, from, to }));
   }));
 
   // 报价：不绑定订单也能算（给客户先出个价）

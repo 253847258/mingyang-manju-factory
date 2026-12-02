@@ -22,25 +22,47 @@ function unitOf(override = {}) {
   };
 }
 
-function episodesOf(scriptId, codes) {
+const round = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
+
+/** 季号过滤：接受 [1,2] / ['1','2'] / '1,2'，空 = 不限季。 */
+function normalizeSeasons(seasons) {
+  const raw = Array.isArray(seasons)
+    ? seasons
+    : (seasons === undefined || seasons === null || seasons === '' ? [] : String(seasons).split(','));
+  const out = [];
+  for (const item of raw) {
+    const n = Number(String(item).trim());
+    if (Number.isInteger(n) && n > 0 && !out.includes(n)) out.push(n);
+  }
+  return out;
+}
+
+function episodesOf(scriptId, codes, seasons = []) {
   if (!scriptId) return [];
+  let rows;
   if (Array.isArray(codes) && codes.length) {
-    const rows = [];
+    rows = [];
     for (const code of codes) {
       const ep = get('SELECT * FROM script_episodes WHERE script_id=? AND code=?', scriptId, code);
       if (ep) rows.push(ep);
     }
-    return rows;
+  } else {
+    rows = all('SELECT * FROM script_episodes WHERE script_id=? ORDER BY season, episode', scriptId);
   }
-  return all('SELECT * FROM script_episodes WHERE script_id=? ORDER BY season, episode', scriptId);
+  if (seasons.length) rows = rows.filter((ep) => seasons.includes(Number(ep.season)));
+  return rows;
 }
 
-/** 计算报价（不落库）。codes 为空 = 整个剧本。 */
-export function quoteOrder({ scriptId, codes = [], unit = {}, markup = 0, includeVideo = true } = {}) {
+/** 计算报价（不落库）。codes 为空 = 整个剧本；seasons 为空 = 不限季。 */
+export function quoteOrder({ scriptId, codes = [], seasons = [], unit = {}, markup = 0, includeVideo = true } = {}) {
   ensureCostSchema();
   const price = unitOf(unit);
-  const eps = episodesOf(scriptId, codes);
-  if (!eps.length) throw new Error(`剧本 ${scriptId || '(空)'} 下没有可报价的集`);
+  const seasonFilter = normalizeSeasons(seasons);
+  const eps = episodesOf(scriptId, codes, seasonFilter);
+  if (!eps.length) {
+    const scope = seasonFilter.length ? `（seasons=${seasonFilter.join(',')}）` : '';
+    throw new Error(`剧本 ${scriptId || '(空)'} 下没有可报价的集${scope}`);
+  }
   const perEpisode = [];
   let spentAll = 0; let estimateAll = 0;
 
@@ -62,6 +84,7 @@ export function quoteOrder({ scriptId, codes = [], unit = {}, markup = 0, includ
 
     spentAll += spent; estimateAll += estimated;
     perEpisode.push({
+      season: Number(ep.season) || 0, episode: Number(ep.episode) || 0,
       code: ep.code, title: ep.title || '', episodeId: ep.id,
       shots: shotIds.size, keyframeShots: keyframeShots.size, videoShots: videoShots.size,
       spent: round(spent), estimated: round(estimated), subtotal: round(spent + estimated),
@@ -73,6 +96,7 @@ export function quoteOrder({ scriptId, codes = [], unit = {}, markup = 0, includ
   return {
     ok: true,
     scriptId,
+    seasons: seasonFilter,
     currency: price.currency,
     unitPrices: { image: price.image, videoPerSecond: price.videoPerSecond, shotSeconds: price.shotSeconds },
     markup: Number(markup) || 0,
@@ -85,7 +109,35 @@ export function quoteOrder({ scriptId, codes = [], unit = {}, markup = 0, includ
   };
 }
 
-const round = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
+/** 金额一律两位小数（含 0 与非法值兜底）。 */
+const money = (n) => {
+  const value = Number(n);
+  return (Number.isFinite(value) ? round(value) : 0).toFixed(2);
+};
+
+/** CSV 单元格：含逗号/引号/换行才加引号，内部引号翻倍。 */
+function csvCell(value) {
+  const text = value === null || value === undefined ? '' : String(value);
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+/** 报价单 CSV：表头 + 每集一行 + 合计行；金额两位小数，币种单独一列。 */
+export function quoteCsv(quote) {
+  if (!quote || !Array.isArray(quote.episodes) || !quote.episodes.length) {
+    throw new Error('quoteCsv 需要一份含 episodes 的报价');
+  }
+  const currency = quote.currency || 'CNY';
+  const rows = [['季', '集', '集号', '标题', '镜头数', '关键帧数', '视频数', '已花', '预估', '小计', '币种']];
+  for (const ep of quote.episodes) {
+    rows.push([
+      ep.season ?? '', ep.episode ?? '', ep.code, ep.title,
+      ep.shots, ep.keyframeShots, ep.videoShots,
+      money(ep.spent), money(ep.estimated), money(ep.subtotal), currency,
+    ]);
+  }
+  rows.push(['合计', '', '', '', '', '', '', money(quote.spent), money(quote.estimated), money(quote.total), currency]);
+  return rows.map((row) => row.map(csvCell).join(',')).join('\n');
+}
 
 /** 把报价写进订单（quote_total / quote_json / cost_spent 三列，按需 ALTER）。 */
 export function persistQuote(orderId, quote) {

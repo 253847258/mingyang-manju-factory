@@ -66,6 +66,27 @@ export function assignVoices({ actorIds = null, overwrite = false } = {}) {
   return { ok: true, assigned, count: assigned.length };
 }
 
+/** 单角色改音色：voiceId 必须在内置目录内、actor 必须存在，只动这一行。 */
+export function setActorVoice(actorId, voiceId) {
+  ensureVoiceSchema();
+  const id = String(actorId ?? '').trim();
+  if (!id) throw new Error('缺少演员 ID');
+  const want = String(voiceId ?? '').trim();
+  const voice = VOICE_CATALOG.find((v) => v.id === want);
+  if (!voice) throw new Error(`音色不在可选目录内：${want || '(空)'}`);
+  const actor = get('SELECT id, name, voice_id FROM actors WHERE id=?', id);
+  if (!actor) throw new Error(`演员不存在：${id}`);
+  run('UPDATE actors SET voice_id=? WHERE id=?', voice.id, id);
+  return {
+    ok: true,
+    actorId: actor.id,
+    name: actor.name,
+    voiceId: voice.id,
+    voiceName: voice.name,
+    previousVoiceId: actor.voice_id || null,
+  };
+}
+
 function ttsStatus() {
   let tts = {};
   try { tts = (loadConfig() || {}).tts || {}; } catch { tts = {}; }

@@ -63,5 +63,47 @@ ok('多张关键帧取 picked 最新', String(tail3.tail_image) === '/img/s4.png
 const r4 = linkTailFrames({ scriptId: 'SC-T1' });
 ok('幂等：再跑 0 新增', r4.counts.linked === 0, JSON.stringify(r4.counts));
 
+// —— 多集：codes 一次补 ——
+run("INSERT INTO script_episodes(id, script_id, season, episode, code, title, status, created_at, updated_at) VALUES('EP-T2','SC-T1',1,2,'S01E002','第二集','storyboard',?,?)", now, now);
+for (let i = 1; i <= 3; i++) {
+  run("INSERT INTO shots(id, script_id, episode_id, idx, scene_no, duration, status, created_at) VALUES(?,?,?,?,1,3,'draft',?)",
+    `SH-U${i}`, 'SC-T1', 'EP-T2', i, now);
+  kf(`RD-U${i}`, `SH-U${i}`, `/img/u${i}.png`);
+}
+// 第三集：用于「未知 code 整批不写库」与「codes 为空回落全剧本」
+run("INSERT INTO script_episodes(id, script_id, season, episode, code, title, status, created_at, updated_at) VALUES('EP-T3','SC-T1',1,3,'S01E003','第三集','storyboard',?,?)", now, now);
+for (let i = 1; i <= 2; i++) {
+  run("INSERT INTO shots(id, script_id, episode_id, idx, scene_no, duration, status, created_at) VALUES(?,?,?,?,1,3,'draft',?)",
+    `SH-V${i}`, 'SC-T1', 'EP-T3', i, now);
+  kf(`RD-V${i}`, `SH-V${i}`, `/img/v${i}.png`);
+}
+
+// 传入重复集号，顺带验证去重（不应重复写、summary 只算两集）
+const m1 = linkTailFrames({ scriptId: 'SC-T1', codes: ['S01E001', 'S01E002', 'S01E001'] });
+ok('多集一次补：2 条全落在 S01E002（U1→u2、U2→u3）', m1.counts.linked === 2
+  && m1.linked.every((x) => x.code === 'S01E002')
+  && m1.linked.find((x) => x.shotId === 'SH-U1')?.tailImage === '/img/u2.png'
+  && m1.linked.find((x) => x.shotId === 'SH-U2')?.tailImage === '/img/u3.png', JSON.stringify(m1.linked));
+ok('多集 summary 按集计：S01E001 0/3/1、S01E002 2/0/1，两集', m1.summary.episodes === 2
+  && m1.summary.byCode.S01E001.linked === 0 && m1.summary.byCode.S01E001.skipped === 3 && m1.summary.byCode.S01E001.missing === 1
+  && m1.summary.byCode.S01E002.linked === 2 && m1.summary.byCode.S01E002.skipped === 0 && m1.summary.byCode.S01E002.missing === 1
+  && m1.episodes.length === 2, JSON.stringify(m1.summary));
+ok('codes 回显去重（重复集号只算一次）', JSON.stringify(m1.codes) === JSON.stringify(['S01E001', 'S01E002']), JSON.stringify(m1.codes));
+
+const r5 = linkTailFrames({ scriptId: 'SC-T1', code: 'S01E002' });
+ok('单集 code 参数兼容：只扫 S01E002（0 新增 / 3 条记录均属该集）', r5.counts.linked === 0
+  && r5.skipped.length === 2 && r5.missing.length === 1
+  && [...r5.skipped, ...r5.missing].every((x) => x.code === 'S01E002'), JSON.stringify(r5.counts));
+
+let unknownErr = null;
+try { linkTailFrames({ scriptId: 'SC-T1', codes: ['S01E003', 'S09E999'] }); } catch (e) { unknownErr = e; }
+ok('未知 code 报错并点名 S09E999', /未知剧集/.test(unknownErr?.message || '') && String(unknownErr?.message).includes('S09E999'), String(unknownErr?.message));
+const vTails = get("SELECT COUNT(*) AS n FROM shots WHERE episode_id='EP-T3' AND tail_image IS NOT NULL AND tail_image<>''");
+ok('未知 code 时整批不写库（S01E003 仍 0 尾帧）', Number(vTails.n) === 0, JSON.stringify(vTails));
+
+const m2 = linkTailFrames({ scriptId: 'SC-T1', codes: [] });
+ok('codes 为空数组 → 回落全剧本（S01E003 被补）', m2.counts.linked === 1
+  && m2.linked[0].code === 'S01E003' && m2.linked[0].shotId === 'SH-V1' && m2.summary.episodes === 3, JSON.stringify(m2.counts));
+
 console.log(`\n=== 结果：${pass} 通过 / ${fail} 失败 ===`);
 process.exit(fail ? 1 : 0);

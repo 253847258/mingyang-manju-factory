@@ -42,6 +42,7 @@ import atexit
 import json
 import os
 import pathlib
+import re
 import shutil
 import signal
 import socket
@@ -750,6 +751,12 @@ def run_all():
                     return True
             return False
 
+        def actor_row(aid):
+            """侧栏演员行：用 .sub 的「<id> ·」前缀精确匹配。
+            has_text 是子串匹配，C-001 会先命中 C-0010，右键到的就是另一个演员。"""
+            return page.locator(".ac-item").filter(
+                has=page.locator(".sub", has_text=re.compile(rf"^{re.escape(str(aid))} · "))).first
+
         def empty_point():
             """找一个画布上的空白点（不含任何节点/分组框，且不在小地图/缩放条覆盖区）"""
             box = cvbox()
@@ -1099,52 +1106,60 @@ def run_all():
         page.keyboard.press("f")
         page.wait_for_timeout(800)
 
-        # 框选：起点固定在画布左下（覆盖层上方、所有卡片下方），拖到右上 → 覆盖全部卡片
+        # 框选：先把「全部卡片都在视口内、四周留白」这个前提做成真的，再拖框。
+        # 旧写法从 maxy+26 起拖、夹到 bottom-30：fit 后整片网格的底边离画布底只有约 10px
+        # （fit 的 40px padding 也乘进了 pan，实际没留出来），bottom-30 正好压在最后一行卡片上
+        # → mousedown 变成「点选 1 张」，3 次重试后选中数 < 2，断言误报。
         page.keyboard.press("Escape")
-        page.keyboard.press("0")
-        page.wait_for_timeout(400)
-        page.keyboard.press("Home")
+        page.wait_for_timeout(150)
+        # 用 UI 的「适应窗口」按钮，不靠键盘 f：焦点还在输入框里时 keydown 会被 typing 分支吞掉
+        page.locator("#ac-zoombar button[title^='适应窗口']").first.click()
+        page.wait_for_timeout(900)
+        b = cvbox()
+        page.mouse.move(b["x"] + b["width"] / 2, b["y"] + b["height"] / 2)
+        z_before = dbg()["zoom"]
+        for _ in range(3):          # 以画布中心为锚点滚轮缩小 3 档（0.9³≈0.73）：内容居中且四周留白 >10%
+            page.mouse.wheel(0, 240)
+            page.wait_for_timeout(220)
+        if not (dbg()["zoom"] < z_before - 1e-9):
+            # wheel 没被画布接住（实现差异/浮层）→ 走同一个 wheel 处理器补发，保证缩小确实发生
+            page.evaluate("""() => {
+                const c = document.querySelector('#ac-canvas'); if (!c) return;
+                const r = c.getBoundingClientRect();
+                for (let i = 0; i < 3; i++) c.dispatchEvent(new WheelEvent('wheel', {
+                    deltaY: 240, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2,
+                    bubbles: true, cancelable: true }));
+            }""")
+            page.wait_for_timeout(400)
         page.wait_for_timeout(300)
-        # 框选：起点固定在「所有卡片下方」，拖到右上 → 覆盖全部卡片。
-        # 前置的「适应窗口」已保证 12 张卡片都在视口内，所以起点只需夹在画布可视区内
-        # （此前要求底部再留 195px 余量，卡片多/适配后永远满足不了 → 会空转 5 次后误报）。
-        marq_ok, marq_info = False, ""
-        for attempt in range(3):
-            page.keyboard.press("Escape")
-            page.wait_for_timeout(150)
-            b = cvbox()
-            zz = dbg()["zoom"]
-            its = items("actor")
-            if not its:
-                break
-            maxy = max(i["cy"] + i["h"] * zz / 2 for i in its)
-            ys = min(maxy + 26, b["y"] + b["height"] - 30)
-            sx = b["x"] + 8
-            page.mouse.move(sx, ys)
-            page.mouse.down()
-            if len(dbg()["selection"]) == 0:
-                page.mouse.move(b["x"] + b["width"] - 8, b["y"] + 8, steps=16)
-                page.mouse.up()
-                page.wait_for_timeout(700)
-                marq_ok = len(dbg()["selection"]) == n_actors
-                marq_info = f"起点({sx:.0f},{ys:.0f}) zoom={zz:.2f} → 选中 {len(dbg()['selection'])}/{n_actors}"
-                if marq_ok:
-                    break
-            else:
-                page.mouse.up()
-                page.wait_for_timeout(200)
-                marq_info = f"起点({sx:.0f},{ys:.0f}) 非空白（选中 {len(dbg()['selection'])}）"
-            page.keyboard.press("f")
-            page.wait_for_timeout(700)
-        # 口径拆分（实测：19% 缩放下 96 张卡片的网格超出拖框可达矩形，只能选中 81 张）
-        # 「拖框能多选」与「能不能全选」是两件事：前者验证框选交互，后者用 Ctrl+A 验证数据级全选
-        ok("空白框选可多选卡片（拖框覆盖视口内卡片）", len(dbg()["selection"]) >= 2, marq_info)
+        b, zz, its = cvbox(), dbg()["zoom"], items("actor")
+        x0, y0 = b["x"] + 6, b["y"] + 6
+        x1, y1 = b["x"] + b["width"] - 6, b["y"] + b["height"] - 6
+
+        def _srect(it):
+            return (it["cx"] - it["w"] * zz / 2, it["cy"] - it["h"] * zz / 2,
+                    it["cx"] + it["w"] * zz / 2, it["cy"] + it["h"] * zz / 2)
+
+        # 与产品同一判定（矩形与卡片相交）算出「应该被框住」的集合，逐卡比对而不是只数个数
+        covered = {it["actorId"] for it in its
+                   if _srect(it)[0] < x1 and _srect(it)[2] > x0
+                   and _srect(it)[1] < y1 and _srect(it)[3] > y0}
+        page.mouse.move(x0, y1)      # 左下角起（minimap/zoombar 都在距底 44px 以上，底部 6px 是纯画布）
+        page.mouse.down()
+        page.wait_for_timeout(120)
+        page.mouse.move(x1, y0, steps=24)
+        page.mouse.up()
+        page.wait_for_timeout(600)
+        sel = set(dbg()["selection"])
+        ok(f"空白框选覆盖全部卡片（{len(covered)}/{n_actors}）",
+           len(covered) == n_actors and sel == covered,
+           f"zoom={zz:.2f} 覆盖={len(covered)} 选中={len(sel)} 差={sorted(covered ^ sel)[:5]}")
         page.keyboard.press("Control+a")
         page.wait_for_timeout(400)
         ok("Ctrl+A 可全选全部演员", len(dbg()["selection"]) == n_actors,
            f"{len(dbg()['selection'])}/{n_actors}")
 
-        # 成组：先 Ctrl+A 数据级全选（拖框只覆盖视口内，96 位演员在缩放下会有漏选）
+        # 成组：先 Ctrl+A 数据级全选（框选已验证覆盖全部，这里再全选一次作为成组输入）
         page.keyboard.press("Control+a")
         page.wait_for_timeout(500)
         n_sel = len(dbg()["selection"])
@@ -1334,55 +1349,128 @@ def run_all():
 
         # 关系线：端口拖拽建线 + 选标签 + 管理连线删除
         page.keyboard.press("Escape")
-        page.keyboard.press("f")
-        page.wait_for_timeout(900)
-        # 先适应窗口：成组后视图可能停在 100%，端口坐标落在画布外（实测 y=-3189 拖不出弹窗）
-        page.keyboard.press("f")
-        page.wait_for_timeout(900)
-        _b = cvbox()
-        its = [i for i in items("actor")
-               if _b["x"] + 4 < i["rightPort"]["x"] < _b["x"] + _b["width"] - 4
-               and _b["y"] + 4 < i["rightPort"]["y"] < _b["y"] + _b["height"] - 4]
-        # 拖拽目标必须离起点足够远：缩放 19% 时相邻卡片中心只有 ~14px，
-        # 拖过去仍落在源卡片自身范围内 → 被判定为“单击端口”，不会弹连线框
-        a = its[0] if its else None
-        far = [i for i in its[1:] if a and ((i["cx"] - a["rightPort"]["x"]) ** 2 + (i["cy"] - a["rightPort"]["y"]) ** 2) ** 0.5 > 60]
-        b = far[0] if far else (its[1] if len(its) > 1 else None)
+        page.wait_for_timeout(200)
+        # 用 UI 的「适应窗口」按钮，不靠键盘 f；并复核「fit 真的生效、端口真的进了视口」，
+        # 否则成组后视图停在 100%（实测 y=-3189），下面的端口坐标全在画布外，拖拽永远不会开始
+        _b = {"x": 0, "y": 0, "width": 0, "height": 0}
+        _z = 1.0
+        for _fit_try in range(3):
+            page.locator("#ac-zoombar button[title^='适应窗口']").first.click()
+            page.wait_for_timeout(900)
+            _b = cvbox() or _b
+            _z = dbg()["zoom"]
+            if _z < 0.999 and sum(
+                    1 for i in items("actor")
+                    if _b["x"] + 2 < i["rightPort"]["x"] < _b["x"] + _b["width"] - 2
+                    and _b["y"] + 2 < i["rightPort"]["y"] < _b["y"] + _b["height"] - 2) >= 2:
+                break
+        _its_all = items("actor")
+        # 浮层矩形只取一次（每次交互都问一次 bounding_box 会让 96 张卡各多两次往返）
+        _ovl = [bb for bb in (page.locator("#ac-minimap").bounding_box(),
+                              page.locator("#ac-zoombar").bounding_box()) if bb]
+
+        def _overlay_hit(x, y):
+            """屏幕点是否被 minimap/zoombar 盖住（盖住时鼠标事件到不了画布）"""
+            for bb in _ovl:
+                if bb["x"] - 2 <= x <= bb["x"] + bb["width"] + 2 \
+                        and bb["y"] - 2 <= y <= bb["y"] + bb["height"] + 2:
+                    return True
+            return False
+
+        def _in_canvas(x, y):
+            return (_b["x"] + 2 < x < _b["x"] + _b["width"] - 2
+                    and _b["y"] + 2 < y < _b["y"] + _b["height"] - 2) and not _overlay_hit(x, y)
+
+        def _rect_of(it):
+            return (it["cx"] - it["w"] * _z / 2, it["cy"] - it["h"] * _z / 2,
+                    it["cx"] + it["w"] * _z / 2, it["cy"] + it["h"] * _z / 2)
+
+        def _right_clear(it):
+            """右端口右边 12px 内不能有别的卡片：否则 hitPort 的「边缘兜底」会命中邻卡，
+            建出来的线属于邻卡 → 下一步按 a 查「管理该演员的连线」必然是空弹窗"""
+            px, py = it["rightPort"]["x"], it["rightPort"]["y"]
+            for j in _its_all:
+                if j["actorId"] == it["actorId"]:
+                    continue
+                jx0, jy0, jx1, jy1 = _rect_of(j)
+                if jx1 >= px and jx0 <= px + 12 and jy0 <= py <= jy1:
+                    return False
+            return True
+
+        # 起点取「右端口可点且右侧无邻卡」的卡片（网格最右一列天然满足）；终点取中心在画布内、
+        # 离起点 >90px 的卡片（product 的 moved 阈值是 4/zoom，19% 下约 21 世界像素 ≈ 4 屏幕像素）
+        cands = [i for i in _its_all
+                 if _in_canvas(i["rightPort"]["x"], i["rightPort"]["y"]) and _right_clear(i)]
         links_before = dbg()["links"]
-        if a and b:
-            page.mouse.move(a["rightPort"]["x"], a["rightPort"]["y"])
+        link_ids_before = {l["id"] for l in (api(f"/api/canvas/links?id={temp_canvas_id}").get("links") or [])}
+        built, a, b2, _lnk = False, None, None, None
+        for src in cands[:4]:
+            dst = [i for i in _its_all
+                   if i["actorId"] != src["actorId"] and _in_canvas(i["cx"], i["cy"])
+                   and ((i["cx"] - src["rightPort"]["x"]) ** 2
+                        + (i["cy"] - src["rightPort"]["y"]) ** 2) ** 0.5 > 90]
+            if not dst:
+                continue
+            tgt = dst[0]
+            page.mouse.move(src["rightPort"]["x"], src["rightPort"]["y"])
             page.mouse.down()
             page.wait_for_timeout(150)
-            _lnk = page.evaluate("() => window.__acDebug().linking")
-            page.mouse.move(b["cx"], b["cy"], steps=14)
+            lk = page.evaluate("() => window.__acDebug().linking")
+            page.mouse.move(tgt["cx"], tgt["cy"], steps=14)
             page.mouse.up()
-            page.wait_for_timeout(700)
-            built = False
+            page.wait_for_timeout(800)
             if page.locator(".overlay .modal").count():
-                built = True
-                mt = modal_text()
-                ok("从右端口拖到目标节点可弹出「建立关系线」并可选标签",
-                   "建立关系线" in mt and "参考" in mt and "出现在" in mt and "持有" in mt,
-                   mt[:60].replace("\n", "/"))
-                page.locator(".overlay .modal .pill", has_text="出现在").first.click()
-                click_dialog("连线", exact=True)
-                page.wait_for_timeout(1400)
-            ok("连线数量增加（可增可减）", built and dbg()["links"] == links_before + 1,
-               f"links={dbg()['links']} (before={links_before}) 按下时linking={_lnk} 起点=({a['rightPort']['x']:.0f},{a['rightPort']['y']:.0f}) 终点=({b['cx']:.0f},{b['cy']:.0f})")
-            # 通过「管理该演员的连线」删除刚建立的线（UI 入口）
-            rowl = page.locator(".ac-item").filter(has_text=a["actorId"]).first
-            rowl.click(button="right")
+                built, a, b2, _lnk = True, src, tgt, lk
+                break
+            page.keyboard.press("Escape")        # 这次端口没抓住：清掉粘滞起点，换下一张再试
+            page.wait_for_timeout(200)
+        if built:
+            mt = modal_text()
+            ok("从右端口拖到目标节点可弹出「建立关系线」并可选标签",
+               "建立关系线" in mt and "参考" in mt and "出现在" in mt and "持有" in mt,
+               mt[:60].replace("\n", "/"))
+            page.locator(".overlay .modal .pill", has_text="出现在").first.click()
+            click_dialog("连线", exact=True)
+            page.wait_for_timeout(1500)
+        else:
+            ok("从右端口拖到目标节点可弹出「建立关系线」并可选标签", False,
+               f"候选={len(cands)} 起点端口没抓住/没弹窗（zoom={_z:.2f}）")
+        _link_detail = f"links={dbg()['links']} (before={links_before}) 候选={len(cands)} 按下时linking={_lnk}"
+        if built and a and b2:
+            _link_detail += (f" 起点=({a['rightPort']['x']:.0f},{a['rightPort']['y']:.0f})"
+                             f" 终点=({b2['cx']:.0f},{b2['cy']:.0f})")
+        else:
+            _link_detail += " 未弹出连线框"
+        ok("连线数量增加（可增可减）", built and dbg()["links"] == links_before + 1, _link_detail)
+
+        # 通过「管理该演员的连线」删除刚建立的线（UI 入口）。
+        # 用「接口里新增那条线」的 from_actor 定位，而不是局部变量 a：
+        # 低缩放下端口一旦命中邻卡，a 与实际线的主人不是同一个 → 弹窗空着，被误判成「不列连线」。
+        new_links = [l for l in (api(f"/api/canvas/links?id={temp_canvas_id}").get("links") or [])
+                     if l["id"] not in link_ids_before]
+        nl = new_links[0] if new_links else None
+        src_actor = (nl or {}).get("from_actor") or (a["actorId"] if a else None)
+        if nl and src_actor:
+            dst_actor = nl.get("to_actor") or ""
+            src_name = next((x["name"] for x in actors_before if x["id"] == src_actor), src_actor)
+            dst_name = next((x["name"] for x in actors_before if x["id"] == dst_actor), dst_actor)
+            actor_row(src_actor).click(button="right")
             page.wait_for_timeout(500)
             page.locator(".ctx-menu .mi", has_text="🔗 管理该演员的连线").first.click()
             wait_modal("关系连线")
-            ok("「管理该演员的连线」弹窗列出连线并可删除",
-               "→" in modal_text() and page.locator(".overlay .modal button", has_text="删除").count() >= 1,
-               modal_text()[:60].replace("\n", "/"))
+            txt = modal_text()
+            ok(f"「管理该演员的连线」弹窗列出连线并可删除（{src_name} → {dst_name}）",
+               "→" in txt and (not dst_name or dst_name in txt)
+               and page.locator(".overlay .modal button", has_text="删除").count() >= 1,
+               txt[:80].replace("\n", "/"))
             page.locator(".overlay .modal button", has_text="删除").first.click()
             page.wait_for_timeout(1200)
             close_dialog()
             page.wait_for_timeout(700)
-            ok("删除连线后数量复原", dbg()["links"] == links_before, f"links={dbg()['links']}")
+        else:
+            ok("「管理该演员的连线」弹窗列出连线并可删除", False,
+               f"上一步没建成连线（links={dbg()['links']}），没有连线可管理")
+        ok("删除连线后数量复原", dbg()["links"] == links_before, f"links={dbg()['links']}")
 
         page.screenshot(path=str(OUT / "02-actors-temp-canvas.png"))
 
