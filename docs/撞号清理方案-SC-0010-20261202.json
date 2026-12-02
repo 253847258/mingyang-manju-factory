@@ -1,0 +1,1519 @@
+{
+  "ok": true,
+  "scriptId": "SC-0010",
+  "totalRows": 160,
+  "uniqueCodes": 100,
+  "duplicateGroups": 60,
+  "safeDeleteCount": 59,
+  "decisionGroups": [
+    {
+      "code": "S01E001",
+      "keep": "EP-0023",
+      "drop": [
+        "EP-0083"
+      ]
+    }
+  ],
+  "groups": [
+    {
+      "key": "1|S01E001",
+      "season": 1,
+      "code": "S01E001",
+      "keep": {
+        "id": "EP-0023",
+        "title": "储物间有异动",
+        "shots": 33,
+        "renders": 111,
+        "films": 1,
+        "assets": 145
+      },
+      "drop": [
+        {
+          "id": "EP-0083",
+          "title": "储物间通仙界",
+          "shots": 33,
+          "renders": 0,
+          "films": 0,
+          "assets": 33,
+          "safe": false
+        }
+      ],
+      "needsDecision": true
+    },
+    {
+      "key": "1|S01E002",
+      "season": 1,
+      "code": "S01E002",
+      "keep": {
+        "id": "EP-0084",
+        "title": "血手与灵石",
+        "shots": 0,
+        "renders": 0,
+        "films": 0,
+        "assets": 0
+      },
+      "drop": [
+        {
+          "id": "EP-0024",
+          "title": "初入修仙界",
+          "shots": 0,
+          "renders": 0,
+          "films": 0,
+          "assets": 0,
+          "safe": true
+        }
+      ],
+      "needsDecision": false
+    },
+    {
+      "key": "1|S01E003",
+      "season": 1,
+      "code": "S01E003",
+      "keep": {
+        "id": "EP-0085",
+        "title": "追兵临门",
+        "shots": 0,
+        "renders": 0,
+        "films": 0,
+        "assets": 0
+      },
+      "drop": [
+        {
+          "id": "EP-0025",
+          "title": "宗门弃徒",
+          "shots": 0,
+          "renders": 0,
+          "films": 0,
+          "assets": 0,
+          "safe": true
+        }
+      ],
+      "needsDecision": false
+    },
+    {
+      "key": "1|S01E004",
+      "season": 1,
+      "code": "S01E004",
+      "keep": {
+        "id": "EP-0086",
+        "title": "第一次反杀",
+        "shots": 0,
+        "renders": 0,
+        "films": 0,
+        "assets": 0
+      },
+      "drop": [
+        {
+          "id": "EP-0026",
+          "title": "青阳宗欺人",
+          "shots": 0,
+          "renders": 0,
+          "films": 0,
+          "assets": 0,
+          "safe": true
+        }
+      ],
+      "needsDecision": false
+    },
+    {
+      "key": "1|S01E005",
+      "season": 1,
+      "code": "S01E005",
+      "keep": {
+        "id": "EP-0087",
+        "title": "袋中少女",
+        "shots": 0,
+        "renders": 0,
+        "films": 0,
+        "assets": 0
+      },
+      "drop": [
+        {
+          "id": "EP-0027",
+          "title": "异力初觉醒",
+          "shots": 0,
+          "renders": 0,
+          "films": 0,
+          "assets": 0,
+          "safe": true
+        }
+      ],
+      "needsDecision": false
+    },
+    {
+      "key": "1|S01E006",
+      "season": 1,
+      "code": "S01E006",
+      "keep": {
+        "id": "EP-0088",
+        "title": "一夜暴富",
+        "shots": 0,
+        "renders": 0,
+        "films": 0,
+        "assets": 0
+      },
+      "drop": [
+        {
+          "id": "EP-0028",
+          "title": "带她回家",
+          "shots": 0,
+          "renders": 0,
+          "films": 0,
+          "assets": 0,
+          "safe": true
+        }
+      ],
+      "needsDecision": false
+    },
+    {
+      "key": "1|S01E007",
+      "season": 1,
+      "code": "S01E007",
+      "keep": {
+        "id": "EP-0089",
+        "title": "流量围猎",
+        "shots": 0,
+        "renders": 0,
+        "films": 0,
+        "assets": 0
+      },
+      "drop": [
+        {
+          "id": "EP-0029",
+          "title": "邻居林小满",
+          "shots": 0,
+          "renders": 0,
+          "films": 0,
+          "assets": 0,
+          "safe": true
+        }
+      ],
+      "needsDecision": false
+    },
+    {
+      "key": "1|S01E008",
+      "season": 1,
+      "code": "S01E008",
+      "keep": {
+        "id": "EP-0090",
+        "title": "同病相怜",
+        "shots": 0,
+        "renders": 0,
+        "films": 0,
+        "assets": 0
+      },
+      "drop": [
+        {
+          "id": "EP-0030",
+          "title": "裂缝将再开",
+          "shots": 0,
+          "renders": 0,
+          "films": 0,
+          "assets": 0,
+          "safe": true
+        }
+      ],
+      "needsDecision": false
+    },
+    {
+      "key": "1|S01E009",
+      "season": 1,
+      "code": "S01E009",
+      "keep": {
+        "id": "EP-0091",
+        "title": "破门而入",
+        "shots": 0,
+        "renders": 0,
+        "films": 0,
+        "assets": 0
+      },
+      "drop": [
+        {
+          "id": "EP-0031",
+          "title": "储物间里的血衣人",
+          "shots": 0,
+          "renders": 0,
+          "films": 0,
+          "assets": 0,
+          "safe": true
+        }
+      ],
+      "needsDecision": false
+    },
+    {
+      "key": "1|S01E010",
+      "season": 1,
+      "code": "S01E010",
+      "keep": {
+        "id": "EP-0092",
+        "title": "废墟里的排长",
+        "shots": 0,
+        "renders": 0,
+        "films": 0,
+        "assets": 0
+      },
+      "drop": [
+        {
+          "id": "EP-0032",
+          "title": "青阳宗的追债人",
+          "shots": 0,
+          "renders": 0,
+          "films": 0,
+          "assets": 0,
+          "safe": true
+        }
+      ],
+      "needsDecision": false
+    },
+    {
+      "key": "1|S01E011",
+      "season": 1,
+      "code": "S01E011",
+      "keep": {
+        "id": "EP-0093",
+        "title": "药篓里的阵盘",
+        "shots": 0,
+        "renders": 0,
+        "films": 0,
+        "assets": 0
+      },
+      "drop": [
+        {
+          "id": "EP-0033",
+          "title": "军装与皇帝",
+          "shots": 0,
+          "renders": 0,
+          "films": 0,
+          "assets": 0,
+          "safe": true
+        }
+      ],
+      "needsDecision": false
+    },
+    {
+      "key": "1|S01E012",
+      "season": 1,
+      "code": "S01E012",
+      "keep": {
+        "id": "EP-0094",
+        "title": "拘灵袋",
+        "shots": 0,
+        "renders": 0,
+        "films": 0,
+        "assets": 0
+      },
+      "drop": [
+        {
+          "id": "EP-0034",
+          "title": "直播镜头闯祸",
+          "shots": 0,
+          "renders": 0,
+          "films": 0,
+          "assets": 0,
+          "safe": true
+        }
+      ],
+      "needsDecision": false
+    },
+    {
+      "key": "1|S01E013",
+      "season": 1,
+      "code": "S01E013",
+      "keep": {
+        "id": "EP-0095",
+        "title": "借你一滴血",
+        "shots": 0,
+        "renders": 0,
+        "films": 0,
+        "assets": 0
+      },
+      "drop": [
+        {
+          "id": "EP-0035",
+          "title": "落霞弃徒的药方",
+          "shots": 0,
+          "renders": 0,
+          "films": 0,
+          "assets": 0,
+          "safe": true
+        }
+      ],
+      "needsDecision": false
+    },
+    {
+      "key": "1|S01E014",
+      "season": 1,
+      "code": "S01E014",
+      "keep": {
+        "id": "EP-0096",
+        "title": "镜中人",
+        "shots": 0,
+        "renders": 0,
+        "films": 0,
+        "assets": 0
+      },
+      "drop": [
+        {
+          "id": "EP-0036",
+          "title": "三方夜谈",
+          "shots": 0,
+          "renders": 0,
+          "films": 0,
+          "assets": 0,
+          "safe": true
+        }
+      ],
+      "needsDecision": false
+    },
+    {
+      "key": "1|S01E015",
+      "season": 1,
+      "code": "S01E015",
+      "keep": {
+        "id": "EP-0097",
+        "title": "记忆的价码",
+        "shots": 0,
+        "renders": 0,
+        "films": 0,
+        "assets": 0
+      },
+      "drop": [
+        {
+          "id": "EP-0037",
+          "title": "赵厉登门",
+          "shots": 0,
+          "renders": 0,
+          "films": 0,
+          "assets": 0,
+          "safe": true
+        }
+      ],
+      "needsDecision": false
+    },
+    {
+      "key": "1|S01E016",
+      "season": 1,
+      "code": "S01E016",
+      "keep": {
+        "id": "EP-0098",
+        "title": "直播里的修仙者",
+        "shots": 0,
+        "renders": 0,
+        "films": 0,
+        "assets": 0
+      },
+      "drop": [
+        {
+          "id": "EP-0038",
+          "title": "阵是故人教",
+          "shots": 0,
+          "renders": 0,
+          "films": 0,
+          "assets": 0,
+          "safe": true
+        }
+      ],
+      "needsDecision": false
+    },
+    {
+      "key": "1|S01E017",
+      "season": 1,
+      "code": "S01E017",
+      "keep": {
+        "id": "EP-0099",
+        "title": "储物间异变",
+        "shots": 0,
+        "renders": 0,
+        "films": 0,
+        "assets": 0
+      },
+      "drop": [
+        {
+          "id": "EP-0039",
+          "title": "储物间惊雷",
+          "shots": 0,
+          "renders": 0,
+          "films": 0,
+          "assets": 0,
+          "safe": true
+        }
+      ],
+      "needsDecision": false
+    },
+    {
+      "key": "1|S01E018",
+      "season": 1,
+      "code": "S01E018",
+      "keep": {
+        "id": "EP-0100",
+        "title": "初战拘灵袋",
+        "shots": 0,
+        "renders": 0,
+        "films": 0,
+        "assets": 0
+      },
+      "drop": [
+        {
+          "id": "EP-0040",
+          "title": "灰袍上门",
+          "shots": 0,
+          "renders": 0,
+          "films": 0,
+          "assets": 0,
+          "safe": true
+        }
+      ],
+      "needsDecision": false
+    },
+    {
+      "key": "1|S01E019",
+      "season": 1,
+      "code": "S01E019",
+      "keep": {
+        "id": "EP-0101",
+        "title": "药篓女子",
+        "shots": 0,
+        "renders": 0,
+        "films": 0,
+        "assets": 0
+      },
+      "drop": [
+        {
+          "id": "EP-0041",
+          "title": "弃徒苏婉",
+          "shots": 0,
+          "renders": 0,
+          "films": 0,
+          "assets": 0,
+          "safe": true
+        }
+      ],
+      "needsDecision": false
+    },
+    {
+      "key": "1|S01E020",
+      "season": 1,
+      "code": "S01E020",
+      "keep": {
+        "id": "EP-0102",
+        "title": "以物易物",
+        "shots": 0,
+        "renders": 0,
+        "films": 0,
+        "assets": 0
+      },
+      "drop": [
+        {
+          "id": "EP-0042",
+          "title": "直播间炸了",
+          "shots": 0,
+          "renders": 0,
+          "films": 0,
+          "assets": 0,
+          "safe": true
+        }
+      ],
+      "needsDecision": false
+    },
+    {
+      "key": "1|S01E021",
+      "season": 1,
+      "code": "S01E021",
+      "keep": {
+        "id": "EP-0103",
+        "title": "追踪印记",
+        "shots": 0,
+        "renders": 0,
+        "films": 0,
+        "assets": 0
+      },
+      "drop": [
+        {
+          "id": "EP-0043",
+          "title": "三分钟封口",
+          "shots": 0,
+          "renders": 0,
+          "films": 0,
+          "assets": 0,
+          "safe": true
+        }
+      ],
+      "needsDecision": false
+    },
+    {
+      "key": "1|S01E022",
+      "season": 1,
+      "code": "S01E022",
+      "keep": {
+        "id": "EP-0104",
+        "title": "直播乱入",
+        "shots": 0,
+        "renders": 0,
+        "films": 0,
+        "assets": 0
+      },
+      "drop": [
+        {
+          "id": "EP-0044",
+          "title": "财阀的价码",
+          "shots": 0,
+          "renders": 0,
+          "films": 0,
+          "assets": 0,
+          "safe": true
+        }
+      ],
+      "needsDecision": false
+    },
+    {
+      "key": "1|S01E023",
+      "season": 1,
+      "code": "S01E023",
+      "keep": {
+        "id": "EP-0105",
+        "title": "三方角力",
+        "shots": 0,
+        "renders": 0,
+        "films": 0,
+        "assets": 0
+      },
+      "drop": [
+        {
+          "id": "EP-0045",
+          "title": "旧军装大刀",
+          "shots": 0,
+          "renders": 0,
+          "films": 0,
+          "assets": 0,
+          "safe": true
+        }
+      ],
+      "needsDecision": false
+    },
+    {
+      "key": "1|S01E024",
+      "season": 1,
+      "code": "S01E024",
+      "keep": {
+        "id": "EP-0106",
+        "title": "铁山来投",
+        "shots": 0,
+        "renders": 0,
+        "films": 0,
+        "assets": 0
+      },
+      "drop": [
+        {
+          "id": "EP-0046",
+          "title": "七十二小时",
+          "shots": 0,
+          "renders": 0,
+          "films": 0,
+          "assets": 0,
+          "safe": true
+        }
+      ],
+      "needsDecision": false
+    },
+    {
+      "key": "1|S01E025",
+      "season": 1,
+      "code": "S01E025",
+      "keep": {
+        "id": "EP-0107",
+        "title": "储物间里的溃兵",
+        "shots": 0,
+        "renders": 0,
+        "films": 0,
+        "assets": 0
+      },
+      "drop": [
+        {
+          "id": "EP-0047",
+          "title": "储物间里的逃兵",
+          "shots": 0,
+          "renders": 0,
+          "films": 0,
+          "assets": 0,
+          "safe": true
+        }
+      ],
+      "needsDecision": false
+    },
+    {
+      "key": "1|S01E026",
+      "season": 1,
+      "code": "S01E026",
+      "keep": {
+        "id": "EP-0108",
+        "title": "青天白日与红薯",
+        "shots": 0,
+        "renders": 0,
+        "films": 0,
+        "assets": 0
+      },
+      "drop": [
+        {
+          "id": "EP-0048",
+          "title": "药篓里的弃徒",
+          "shots": 0,
+          "renders": 0,
+          "films": 0,
+          "assets": 0,
+          "safe": true
+        }
+      ],
+      "needsDecision": false
+    },
+    {
+      "key": "1|S01E027",
+      "season": 1,
+      "code": "S01E027",
+      "keep": {
+        "id": "EP-0109",
+        "title": "拘灵袋的响动",
+        "shots": 0,
+        "renders": 0,
+        "films": 0,
+        "assets": 0
+      },
+      "drop": [
+        {
+          "id": "EP-0049",
+          "title": "狐假虎威的账册",
+          "shots": 0,
+          "renders": 0,
+          "films": 0,
+          "assets": 0,
+          "safe": true
+        }
+      ],
+      "needsDecision": false
+    },
+    {
+      "key": "1|S01E028",
+      "season": 1,
+      "code": "S01E028",
+      "keep": {
+        "id": "EP-0110",
+        "title": "一碗面的价钱",
+        "shots": 0,
+        "renders": 0,
+        "films": 0,
+        "assets": 0
+      },
+      "drop": [
+        {
+          "id": "EP-0050",
+          "title": "补光灯下的直播间",
+          "shots": 0,
+          "renders": 0,
+          "films": 0,
+          "assets": 0,
+          "safe": true
+        }
+      ],
+      "needsDecision": false
+    },
+    {
+      "key": "1|S01E029",
+      "season": 1,
+      "code": "S01E029",
+      "keep": {
+        "id": "EP-0111",
+        "title": "弃徒的交易",
+        "shots": 0,
+        "renders": 0,
+        "films": 0,
+        "assets": 0
+      },
+      "drop": [
+        {
+          "id": "EP-0051",
+          "title": "灰西装的女人",
+          "shots": 0,
+          "renders": 0,
+          "films": 0,
+          "assets": 0,
+          "safe": true
+        }
+      ],
+      "needsDecision": false
+    },
+    {
+      "key": "1|S01E030",
+      "season": 1,
+      "code": "S01E030",
+      "keep": {
+        "id": "EP-0112",
+        "title": "直播间的修仙者",
+        "shots": 0,
+        "renders": 0,
+        "films": 0,
+        "assets": 0
+      },
+      "drop": [
+        {
+          "id": "EP-0052",
+          "title": "红绳与录音笔",
+          "shots": 0,
+          "renders": 0,
+          "films": 0,
+          "assets": 0,
+          "safe": true
+        }
+      ],
+      "needsDecision": false
+    },
+    {
+      "key": "1|S01E031",
+      "season": 1,
+      "code": "S01E031",
+      "keep": {
+        "id": "EP-0113",
+        "title": "围楼",
+        "shots": 0,
+        "renders": 0,
+        "films": 0,
+        "assets": 0
+      },
+      "drop": [
+        {
+          "id": "EP-0053",
+          "title": "通道开启前夜",
+          "shots": 0,
+          "renders": 0,
+          "films": 0,
+          "assets": 0,
+          "safe": true
+        }
+      ],
+      "needsDecision": false
+    },
+    {
+      "key": "1|S01E032",
+      "season": 1,
+      "code": "S01E032",
+      "keep": {
+        "id": "EP-0114",
+        "title": "血刀开碑",
+        "shots": 0,
+        "renders": 0,
+        "films": 0,
+        "assets": 0
+      },
+      "drop": [
+        {
+          "id": "EP-0054",
+          "title": "门后的旧战场",
+          "shots": 0,
+          "renders": 0,
+          "films": 0,
+          "assets": 0,
+          "safe": true
+        }
+      ],
+      "needsDecision": false
+    },
+    {
+      "key": "1|S01E033",
+      "season": 1,
+      "code": "S01E033",
+      "keep": {
+        "id": "EP-0115",
+        "title": "储物间惊变",
+        "shots": 0,
+        "renders": 0,
+        "films": 0,
+        "assets": 0
+      },
+      "drop": [
+        {
+          "id": "EP-0055",
+          "title": "储物间里的修仙界",
+          "shots": 0,
+          "renders": 0,
+          "films": 0,
+          "assets": 0,
+          "safe": true
+        }
+      ],
+      "needsDecision": false
+    },
+    {
+      "key": "1|S01E034",
+      "season": 1,
+      "code": "S01E034",
+      "keep": {
+        "id": "EP-0116",
+        "title": "残兵认主",
+        "shots": 0,
+        "renders": 0,
+        "films": 0,
+        "assets": 0
+      },
+      "drop": [
+        {
+          "id": "EP-0056",
+          "title": "弃徒苏婉",
+          "shots": 0,
+          "renders": 0,
+          "films": 0,
+          "assets": 0,
+          "safe": true
+        }
+      ],
+      "needsDecision": false
+    },
+    {
+      "key": "1|S01E035",
+      "season": 1,
+      "code": "S01E035",
+      "keep": {
+        "id": "EP-0117",
+        "title": "药女投诚",
+        "shots": 0,
+        "renders": 0,
+        "films": 0,
+        "assets": 0
+      },
+      "drop": [
+        {
+          "id": "EP-0057",
+          "title": "拘灵袋之谋",
+          "shots": 0,
+          "renders": 0,
+          "films": 0,
+          "assets": 0,
+          "safe": true
+        }
+      ],
+      "needsDecision": false
+    },
+    {
+      "key": "1|S01E036",
+      "season": 1,
+      "code": "S01E036",
+      "keep": {
+        "id": "EP-0118",
+        "title": "直播闯祸",
+        "shots": 0,
+        "renders": 0,
+        "films": 0,
+        "assets": 0
+      },
+      "drop": [
+        {
+          "id": "EP-0058",
+          "title": "军中煞星周铁山",
+          "shots": 0,
+          "renders": 0,
+          "films": 0,
+          "assets": 0,
+          "safe": true
+        }
+      ],
+      "needsDecision": false
+    },
+    {
+      "key": "1|S01E037",
+      "season": 1,
+      "code": "S01E037",
+      "keep": {
+        "id": "EP-0119",
+        "title": "三方围门",
+        "shots": 0,
+        "renders": 0,
+        "films": 0,
+        "assets": 0
+      },
+      "drop": [
+        {
+          "id": "EP-0059",
+          "title": "直播闯入者",
+          "shots": 0,
+          "renders": 0,
+          "films": 0,
+          "assets": 0,
+          "safe": true
+        }
+      ],
+      "needsDecision": false
+    },
+    {
+      "key": "1|S01E038",
+      "season": 1,
+      "code": "S01E038",
+      "keep": {
+        "id": "EP-0120",
+        "title": "借刀立威",
+        "shots": 0,
+        "renders": 0,
+        "films": 0,
+        "assets": 0
+      },
+      "drop": [
+        {
+          "id": "EP-0060",
+          "title": "沈知微的筹码",
+          "shots": 0,
+          "renders": 0,
+          "films": 0,
+          "assets": 0,
+          "safe": true
+        }
+      ],
+      "needsDecision": false
+    },
+    {
+      "key": "1|S01E039",
+      "season": 1,
+      "code": "S01E039",
+      "keep": {
+        "id": "EP-0121",
+        "title": "裂隙扩容",
+        "shots": 0,
+        "renders": 0,
+        "films": 0,
+        "assets": 0
+      },
+      "drop": [
+        {
+          "id": "EP-0061",
+          "title": "救苏婉入青阳",
+          "shots": 0,
+          "renders": 0,
+          "films": 0,
+          "assets": 0,
+          "safe": true
+        }
+      ],
+      "needsDecision": false
+    },
+    {
+      "key": "1|S01E040",
+      "season": 1,
+      "code": "S01E040",
+      "keep": {
+        "id": "EP-0122",
+        "title": "赵厉将至",
+        "shots": 0,
+        "renders": 0,
+        "films": 0,
+        "assets": 0
+      },
+      "drop": [
+        {
+          "id": "EP-0062",
+          "title": "真龙初鸣",
+          "shots": 0,
+          "renders": 0,
+          "films": 0,
+          "assets": 0,
+          "safe": true
+        }
+      ],
+      "needsDecision": false
+    },
+    {
+      "key": "1|S01E041",
+      "season": 1,
+      "code": "S01E041",
+      "keep": {
+        "id": "EP-0123",
+        "title": "储物间惊变",
+        "shots": 0,
+        "renders": 0,
+        "films": 0,
+        "assets": 0
+      },
+      "drop": [
+        {
+          "id": "EP-0063",
+          "title": "储物间来客",
+          "shots": 0,
+          "renders": 0,
+          "films": 0,
+          "assets": 0,
+          "safe": true
+        }
+      ],
+      "needsDecision": false
+    },
+    {
+      "key": "1|S01E042",
+      "season": 1,
+      "code": "S01E042",
+      "keep": {
+        "id": "EP-0124",
+        "title": "三界逃兵",
+        "shots": 0,
+        "renders": 0,
+        "films": 0,
+        "assets": 0
+      },
+      "drop": [
+        {
+          "id": "EP-0064",
+          "title": "皇帝的名号",
+          "shots": 0,
+          "renders": 0,
+          "films": 0,
+          "assets": 0,
+          "safe": true
+        }
+      ],
+      "needsDecision": false
+    },
+    {
+      "key": "1|S01E043",
+      "season": 1,
+      "code": "S01E043",
+      "keep": {
+        "id": "EP-0125",
+        "title": "狐假虎威",
+        "shots": 0,
+        "renders": 0,
+        "films": 0,
+        "assets": 0
+      },
+      "drop": [
+        {
+          "id": "EP-0065",
+          "title": "青阳宗走狗",
+          "shots": 0,
+          "renders": 0,
+          "films": 0,
+          "assets": 0,
+          "safe": true
+        }
+      ],
+      "needsDecision": false
+    },
+    {
+      "key": "1|S01E044",
+      "season": 1,
+      "code": "S01E044",
+      "keep": {
+        "id": "EP-0126",
+        "title": "刀劈拘灵",
+        "shots": 0,
+        "renders": 0,
+        "films": 0,
+        "assets": 0
+      },
+      "drop": [
+        {
+          "id": "EP-0066",
+          "title": "药篓藏锋",
+          "shots": 0,
+          "renders": 0,
+          "films": 0,
+          "assets": 0,
+          "safe": true
+        }
+      ],
+      "needsDecision": false
+    },
+    {
+      "key": "1|S01E045",
+      "season": 1,
+      "code": "S01E045",
+      "keep": {
+        "id": "EP-0127",
+        "title": "法理与灵石",
+        "shots": 0,
+        "renders": 0,
+        "films": 0,
+        "assets": 0
+      },
+      "drop": [
+        {
+          "id": "EP-0067",
+          "title": "直播撞破界门",
+          "shots": 0,
+          "renders": 0,
+          "films": 0,
+          "assets": 0,
+          "safe": true
+        }
+      ],
+      "needsDecision": false
+    },
+    {
+      "key": "1|S01E046",
+      "season": 1,
+      "code": "S01E046",
+      "keep": {
+        "id": "EP-0128",
+        "title": "裂缝定价",
+        "shots": 0,
+        "renders": 0,
+        "films": 0,
+        "assets": 0
+      },
+      "drop": [
+        {
+          "id": "EP-0068",
+          "title": "子时阵启",
+          "shots": 0,
+          "renders": 0,
+          "films": 0,
+          "assets": 0,
+          "safe": true
+        }
+      ],
+      "needsDecision": false
+    },
+    {
+      "key": "1|S01E047",
+      "season": 1,
+      "code": "S01E047",
+      "keep": {
+        "id": "EP-0129",
+        "title": "封缝材料",
+        "shots": 0,
+        "renders": 0,
+        "films": 0,
+        "assets": 0
+      },
+      "drop": [
+        {
+          "id": "EP-0069",
+          "title": "铁爪夺门",
+          "shots": 0,
+          "renders": 0,
+          "films": 0,
+          "assets": 0,
+          "safe": true
+        }
+      ],
+      "needsDecision": false
+    },
+    {
+      "key": "1|S01E048",
+      "season": 1,
+      "code": "S01E048",
+      "keep": {
+        "id": "EP-0130",
+        "title": "第一夜守望",
+        "shots": 0,
+        "renders": 0,
+        "films": 0,
+        "assets": 0
+      },
+      "drop": [
+        {
+          "id": "EP-0070",
+          "title": "箱中帝王",
+          "shots": 0,
+          "renders": 0,
+          "films": 0,
+          "assets": 0,
+          "safe": true
+        }
+      ],
+      "needsDecision": false
+    },
+    {
+      "key": "1|S01E049",
+      "season": 1,
+      "code": "S01E049",
+      "keep": {
+        "id": "EP-0131",
+        "title": "储物间惊雷",
+        "shots": 0,
+        "renders": 0,
+        "films": 0,
+        "assets": 0
+      },
+      "drop": [
+        {
+          "id": "EP-0071",
+          "title": "储物间惊现古战场",
+          "shots": 0,
+          "renders": 0,
+          "films": 0,
+          "assets": 0,
+          "safe": true
+        }
+      ],
+      "needsDecision": false
+    },
+    {
+      "key": "1|S01E050",
+      "season": 1,
+      "code": "S01E050",
+      "keep": {
+        "id": "EP-0132",
+        "title": "残军排长",
+        "shots": 0,
+        "renders": 0,
+        "films": 0,
+        "assets": 0
+      },
+      "drop": [
+        {
+          "id": "EP-0072",
+          "title": "一碗泡面收降兵",
+          "shots": 0,
+          "renders": 0,
+          "films": 0,
+          "assets": 0,
+          "safe": true
+        }
+      ],
+      "needsDecision": false
+    },
+    {
+      "key": "1|S01E051",
+      "season": 1,
+      "code": "S01E051",
+      "keep": {
+        "id": "EP-0133",
+        "title": "青阳宗钱坤",
+        "shots": 0,
+        "renders": 0,
+        "films": 0,
+        "assets": 0
+      },
+      "drop": [
+        {
+          "id": "EP-0073",
+          "title": "铜锣搜捕队临门",
+          "shots": 0,
+          "renders": 0,
+          "films": 0,
+          "assets": 0,
+          "safe": true
+        }
+      ],
+      "needsDecision": false
+    },
+    {
+      "key": "1|S01E052",
+      "season": 1,
+      "code": "S01E052",
+      "keep": {
+        "id": "EP-0134",
+        "title": "药篓藏锋",
+        "shots": 0,
+        "renders": 0,
+        "films": 0,
+        "assets": 0
+      },
+      "drop": [
+        {
+          "id": "EP-0074",
+          "title": "狐假虎威钱坤",
+          "shots": 0,
+          "renders": 0,
+          "films": 0,
+          "assets": 0,
+          "safe": true
+        }
+      ],
+      "needsDecision": false
+    },
+    {
+      "key": "1|S01E053",
+      "season": 1,
+      "code": "S01E053",
+      "keep": {
+        "id": "EP-0135",
+        "title": "录音笔与红绳",
+        "shots": 0,
+        "renders": 0,
+        "films": 0,
+        "assets": 0
+      },
+      "drop": [
+        {
+          "id": "EP-0075",
+          "title": "军魂不跪皇帝",
+          "shots": 0,
+          "renders": 0,
+          "films": 0,
+          "assets": 0,
+          "safe": true
+        }
+      ],
+      "needsDecision": false
+    },
+    {
+      "key": "1|S01E054",
+      "season": 1,
+      "code": "S01E054",
+      "keep": {
+        "id": "EP-0136",
+        "title": "直播间炸锅",
+        "shots": 0,
+        "renders": 0,
+        "films": 0,
+        "assets": 0
+      },
+      "drop": [
+        {
+          "id": "EP-0076",
+          "title": "直播观众撞破门",
+          "shots": 0,
+          "renders": 0,
+          "films": 0,
+          "assets": 0,
+          "safe": true
+        }
+      ],
+      "needsDecision": false
+    },
+    {
+      "key": "1|S01E055",
+      "season": 1,
+      "code": "S01E055",
+      "keep": {
+        "id": "EP-0137",
+        "title": "百亿买一扇门",
+        "shots": 0,
+        "renders": 0,
+        "films": 0,
+        "assets": 0
+      },
+      "drop": [
+        {
+          "id": "EP-0077",
+          "title": "财阀观察者上门",
+          "shots": 0,
+          "renders": 0,
+          "films": 0,
+          "assets": 0,
+          "safe": true
+        }
+      ],
+      "needsDecision": false
+    },
+    {
+      "key": "1|S01E056",
+      "season": 1,
+      "code": "S01E056",
+      "keep": {
+        "id": "EP-0138",
+        "title": "黑暗里的宗门",
+        "shots": 0,
+        "renders": 0,
+        "films": 0,
+        "assets": 0
+      },
+      "drop": [
+        {
+          "id": "EP-0078",
+          "title": "三方对峙定去留",
+          "shots": 0,
+          "renders": 0,
+          "films": 0,
+          "assets": 0,
+          "safe": true
+        }
+      ],
+      "needsDecision": false
+    },
+    {
+      "key": "1|S01E057",
+      "season": 1,
+      "code": "S01E057",
+      "keep": {
+        "id": "EP-0139",
+        "title": "储物间惊变",
+        "shots": 0,
+        "renders": 0,
+        "films": 0,
+        "assets": 0
+      },
+      "drop": [
+        {
+          "id": "EP-0079",
+          "title": "储物间惊变",
+          "shots": 0,
+          "renders": 0,
+          "films": 0,
+          "assets": 0,
+          "safe": true
+        }
+      ],
+      "needsDecision": false
+    },
+    {
+      "key": "1|S01E058",
+      "season": 1,
+      "code": "S01E058",
+      "keep": {
+        "id": "EP-0140",
+        "title": "败军之将",
+        "shots": 0,
+        "renders": 0,
+        "films": 0,
+        "assets": 0
+      },
+      "drop": [
+        {
+          "id": "EP-0080",
+          "title": "残兵周铁山",
+          "shots": 0,
+          "renders": 0,
+          "films": 0,
+          "assets": 0,
+          "safe": true
+        }
+      ],
+      "needsDecision": false
+    },
+    {
+      "key": "1|S01E059",
+      "season": 1,
+      "code": "S01E059",
+      "keep": {
+        "id": "EP-0141",
+        "title": "压缩饼干外交",
+        "shots": 0,
+        "renders": 0,
+        "films": 0,
+        "assets": 0
+      },
+      "drop": [
+        {
+          "id": "EP-0081",
+          "title": "药女苏婉",
+          "shots": 0,
+          "renders": 0,
+          "films": 0,
+          "assets": 0,
+          "safe": true
+        }
+      ],
+      "needsDecision": false
+    },
+    {
+      "key": "1|S01E060",
+      "season": 1,
+      "code": "S01E060",
+      "keep": {
+        "id": "EP-0142",
+        "title": "拘灵袋",
+        "shots": 0,
+        "renders": 0,
+        "films": 0,
+        "assets": 0
+      },
+      "drop": [
+        {
+          "id": "EP-0082",
+          "title": "三方盯梢",
+          "shots": 0,
+          "renders": 0,
+          "films": 0,
+          "assets": 0,
+          "safe": true
+        }
+      ],
+      "needsDecision": false
+    }
+  ]
+}

@@ -63,6 +63,7 @@ const FAST = [
   'test-review-batch.js',
   'test-tail-frames.js',
   'test-render-ops.js',
+  'test-dedupe.js',
   'test-migrate-assets.js',
   'test-job-checkpoints.js',
   'test-delivery-gate.js',

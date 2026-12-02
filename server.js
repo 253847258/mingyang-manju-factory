@@ -45,6 +45,7 @@ import { registerReviewToolsRoutes } from './src/routes/review-tools.js';
 import { registerTailRoutes } from './src/routes/tails.js';
 import { registerRenderOpsRoutes } from './src/routes/render-ops.js';
 import { registerBackendHealthRoutes } from './src/routes/health-backends.js';
+import { registerDedupeRoutes } from './src/routes/dedupe.js';
 import { registerAssetRoutes } from './src/routes/assets.js';
 import { registerExecuteGateRoutes } from './src/routes/execute-gate.js';
 import { isLegacyPlanExecution } from './src/execute-gate.js';
@@ -97,6 +98,7 @@ registerReviewToolsRoutes(app); // 批量审核：范围流转 + 审计（明文
 registerTailRoutes(app);        // 尾帧：衔接补尾 + 就绪度（明文层）
 registerRenderOpsRoutes(app);   // 排产运维：失败归因 + 批量重排（明文层）
 registerBackendHealthRoutes(app); // 后端健康：出图/视频/配音可达性（明文层）
+registerDedupeRoutes(app);        // 撞号清理：只读预览 + 显式确认执行（明文层）
 registerActorRoutes(app);
 registerRenderRoutes(app);
 registerBridgeRoutes(app);
