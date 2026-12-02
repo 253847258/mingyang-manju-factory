@@ -91,7 +91,7 @@ function ttsStatus() {
   let tts = {};
   try { tts = (loadConfig() || {}).tts || {}; } catch { tts = {}; }
   const backend = String(tts.backend || 'none');
-  const ready = backend === 'generic'
+  const ready = (backend === 'generic' || backend === 'generic-http')
     ? Boolean(tts.generic?.url)
     : backend === 'openai' ? Boolean(tts.openai?.apiKey) : false;
   return { backend, ready, note: ready ? '配音后端已配置' : `配音后端未就绪（backend=${backend}）` };
