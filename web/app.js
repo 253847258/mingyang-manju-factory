@@ -1,5 +1,5 @@
 // 应用外壳：导航、上下文注入、模块装载
-import { api } from './lib/api.js';
+import { api, TOKEN_KEY } from './lib/api.js';
 import { el, toast, confirmDialog, modal, injectStyle, fmtNum } from './lib/ui.js';
 import { computeWheel } from './lib/compute-wheel.js';
 
@@ -136,8 +136,56 @@ async function refreshStatus() {
   }
 }
 
+async function ensureLogin() {
+  let st = null;
+  try { st = await (await fetch('/api/auth/status')).json(); } catch { return true; }
+  if (!st?.enabled) return true;
+  const token = (() => { try { return localStorage.getItem(TOKEN_KEY); } catch { return null; } })();
+  if (token) {
+    try {
+      const me = await (await fetch('/api/auth/status', { headers: { authorization: `Bearer ${token}` } })).json();
+      if (me?.user) { state.user = me.user; return true; }
+    } catch { /* ignore */ }
+    try { localStorage.removeItem(TOKEN_KEY); } catch { /* ignore */ }
+  }
+  showLogin();
+  return false;
+}
+
+function showLogin() {
+  const app = document.getElementById('app');
+  app.innerHTML = '';
+  const name = el('input', { class: 'inp', placeholder: '账号', autocomplete: 'username' });
+  const pass = el('input', { class: 'inp', type: 'password', placeholder: '密码', autocomplete: 'current-password' });
+  const err = el('div', { style: { color: '#f87171', fontSize: '12px', minHeight: '16px' } });
+  const btn = el('button', { class: 'chip', style: { padding: '8px 18px', cursor: 'pointer' } }, ['登录']);
+  const submit = async () => {
+    err.textContent = '';
+    btn.disabled = true; btn.textContent = '登录中…';
+    try {
+      const r = await fetch('/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: name.value.trim(), password: pass.value }) });
+      const j = await r.json();
+      if (!r.ok || !j.token) throw new Error(j.error || '登录失败');
+      localStorage.setItem(TOKEN_KEY, j.token);
+      location.reload();
+    } catch (e) { err.textContent = e.message || String(e); btn.disabled = false; btn.textContent = '登录'; }
+  };
+  btn.addEventListener('click', submit);
+  pass.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
+  app.append(el('div', { style: { minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg,#0f1016)' } }, [
+    el('div', { style: { width: '320px', display: 'flex', flexDirection: 'column', gap: '10px', padding: '26px', borderRadius: '14px', background: 'var(--panel,#171822)', border: '1px solid var(--line,#2a2a36)' } }, [
+      el('div', { style: { fontSize: '17px', fontWeight: '700' }, text: '🎬 铭扬漫剧自动化工厂' }),
+      el('div', { style: { fontSize: '12px', opacity: 0.7 }, text: '请使用账号登录（管理员可分配项目范围）' }),
+      name, pass, err, btn,
+    ]),
+  ]));
+  setTimeout(() => name.focus(), 50);
+}
+
 async function bootstrap() {
   injectStyle('app-base', '');
+  if (!(await ensureLogin())) return;
+  window.addEventListener('app-auth-required', () => { try { localStorage.removeItem(TOKEN_KEY); } catch { /* ignore */ } location.reload(); });
   const app = document.getElementById('app');
   app.innerHTML = '';
   const topbar = el('div', { class: 'topbar' }, [

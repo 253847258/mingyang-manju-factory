@@ -1,8 +1,17 @@
 // 前端 API 封装
 import { computeWheel } from './compute-wheel.js';
 
+export const TOKEN_KEY = 'mfactory.token';
+
+function authHeaders() {
+  try {
+    const t = localStorage.getItem(TOKEN_KEY);
+    return t ? { authorization: `Bearer ${t}` } : {};
+  } catch { return {}; }
+}
+
 async function request(method, path, body, opts = {}) {
-  const init = { method, headers: {} };
+  const init = { method, headers: { ...authHeaders() } };
   if (body instanceof FormData) {
     init.body = body;
   } else if (body !== undefined) {
@@ -16,6 +25,9 @@ async function request(method, path, body, opts = {}) {
     const text = await res.text();
     let data;
     try { data = text ? JSON.parse(text) : {}; } catch { data = { ok: res.ok, raw: text }; }
+    if (res.status === 401) {
+      try { window.dispatchEvent(new CustomEvent('app-auth-required')); } catch { /* ignore */ }
+    }
     if (!res.ok || data.ok === false) {
       const msg = data.error || data.message || `请求失败（HTTP ${res.status}）`;
       const err = new Error(msg);

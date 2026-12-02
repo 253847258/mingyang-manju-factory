@@ -56,5 +56,17 @@ disableUser({ id: op.id });
 ok('停用后不能登录', (() => { try { login({ name: '运营B', password: 'oper123' }); return false; } catch { return true; } })());
 ok('账号列表含 3 个账号且 projects 为数组', listUsers().length === 3 && Array.isArray(listUsers()[1].projects));
 
+// 请求级闸门（FACTORY_AUTH_REQUIRED=1）
+process.env.FACTORY_AUTH_REQUIRED = '1';
+const { guardRequest } = await import('../src/auth-gate.js');
+const adminTok = login({ name: '林胜', password: 'admin123' }).token;
+const clientTok = login({ name: '客户A', password: 'newpass123' }).token;
+ok('闸门：无令牌 → 401', guardRequest('/api/scripts', 'GET', {})?.status === 401);
+ok('闸门：health 免登录放行', guardRequest('/api/health', 'GET', {}) === null);
+ok('闸门：登录接口免登录放行', guardRequest('/api/auth/login', 'POST', {}) === null);
+ok('闸门：管理员带令牌放行', guardRequest('/api/scripts', 'GET', { authorization: `Bearer ${adminTok}` }) === null);
+ok('闸门：客户写操作 → 403', guardRequest('/api/tails/link', 'POST', { authorization: `Bearer ${clientTok}` })?.status === 403);
+ok('闸门：客户读放行', guardRequest('/api/scripts', 'GET', { authorization: `Bearer ${clientTok}` }) === null);
+
 console.log(`\n=== 结果：${pass} 通过 / ${fail} 失败 ===`);
 process.exit(fail ? 1 : 0);

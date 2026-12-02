@@ -51,6 +51,7 @@ import { registerOrderConsoleRoutes } from './src/routes/order-console.js';
 import { registerDeliveryPackageRoutes } from './src/routes/delivery-package.js';
 import { registerPublishCheckRoutes } from './src/routes/publish-check.js';
 import { registerAuthRoutes } from './src/routes/auth.js';
+import { guardRequest } from './src/auth-gate.js';
 import { registerAssetRoutes } from './src/routes/assets.js';
 import { registerExecuteGateRoutes } from './src/routes/execute-gate.js';
 import { isLegacyPlanExecution } from './src/execute-gate.js';
@@ -201,6 +202,16 @@ const staticOpts = {
 // 后端请求级闸门：渲染类 POST 在进入混淆层路由前先查剧本审核。
 // 未通过 → 409（带中文说明）；带 force:true → 放行并写审计。
 const server = createServer((req, res) => {
+  // 请求级鉴权（仅在 FACTORY_AUTH_REQUIRED=1 且已建号时生效；否则完全放行）
+  {
+    const u = new URL(req.url || '/', 'http://127.0.0.1');
+    const denied = guardRequest(u.pathname, req.method, req.headers, Object.fromEntries(u.searchParams));
+    if (denied) {
+      res.writeHead(denied.status, { 'content-type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify(denied.body));
+      return Promise.resolve();
+    }
+  }
   if (req.method === 'POST' && isLegacyPlanExecution(req.url)) {
     res.writeHead(403, { 'content-type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ ok: false, error: '旧画布计划执行入口已关闭：请改用 /api/execute/run（批准与确认码规则不变）' }));
