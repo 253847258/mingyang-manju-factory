@@ -65,6 +65,7 @@ const FAST = [
   'test-render-ops.js',
   'test-dedupe.js',
   'test-orphan-sweep.js',
+  'test-order-console.js',
   'test-migrate-assets.js',
   'test-job-checkpoints.js',
   'test-delivery-gate.js',

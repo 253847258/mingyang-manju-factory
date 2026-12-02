@@ -47,6 +47,7 @@ import { registerRenderOpsRoutes } from './src/routes/render-ops.js';
 import { registerBackendHealthRoutes } from './src/routes/health-backends.js';
 import { registerDedupeRoutes } from './src/routes/dedupe.js';
 import { registerOrphanRoutes } from './src/routes/orphans.js';
+import { registerOrderConsoleRoutes } from './src/routes/order-console.js';
 import { registerAssetRoutes } from './src/routes/assets.js';
 import { registerExecuteGateRoutes } from './src/routes/execute-gate.js';
 import { isLegacyPlanExecution } from './src/execute-gate.js';
@@ -101,6 +102,7 @@ registerRenderOpsRoutes(app);   // 排产运维：失败归因 + 批量重排（
 registerBackendHealthRoutes(app); // 后端健康：出图/视频/配音可达性（明文层）
 registerDedupeRoutes(app);        // 撞号清理：只读预览 + 显式确认执行（明文层）
 registerOrphanRoutes(app);        // 孤儿渲染：盘点 + 显式确认清理（明文层）
+registerOrderConsoleRoutes(app);  // 订单控制台：逐集真实进度 + 同步（明文层）
 registerActorRoutes(app);
 registerRenderRoutes(app);
 registerBridgeRoutes(app);

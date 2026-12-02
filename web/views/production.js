@@ -117,6 +117,10 @@ function initialState() {
     cost: null,
     costLoading: false,
     costSyncing: false,
+    episodes: null,
+    episodesLoading: false,
+    episodesError: '',
+    episodeBusy: '',
     quote: null,
     quoteLoading: false,
     quoteError: '',
@@ -605,6 +609,7 @@ function render() {
   rootEl.replaceChildren(el('div', { class: 'prod-page' }, [
     renderHeader(),
     el('div', { class: 'prod-layout' }, [renderListPanel(), renderSummaryPanel()]),
+    renderOrderEpisodesPanel(),
     renderQuotePanel(),
     renderCostPanel(),
   ]));
@@ -661,6 +666,101 @@ function renderCostBody() {
       ])
       : null,
   ]);
+}
+
+
+const STAGE_TEXT = { empty: '未开始', keyframe: '有首帧', video: '有视频', filmed: '已成片', 'no-episode': '剧本里找不到该集' };
+
+function renderOrderEpisodesBody() {
+  if (!state.selectedId) return el('div', { style: { padding: '14px', fontSize: '12px', color: 'var(--muted,#8b8b9c)' }, text: '先选择一个订单。' });
+  if (state.episodesLoading) return el('div', { style: { padding: '14px', fontSize: '12px', color: 'var(--muted,#8b8b9c)' }, text: '正在读取该单的集进度…' });
+  if (state.episodesError) return el('div', { style: { padding: '14px', fontSize: '12px', color: '#f87171' }, text: `读取失败：${state.episodesError}` });
+  const eps = state.episodes?.episodes || [];
+  if (!eps.length) return el('div', { style: { padding: '14px', fontSize: '12px', color: 'var(--muted,#8b8b9c)' }, text: '这单还没绑集：建单时填集号，或用 PUT /api/production/orders/:id 补。' });
+  return el('div', { style: { padding: '10px 14px', display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '12px' } }, [
+    el('div', { style: { display: 'grid', gridTemplateColumns: '90px 56px 64px 56px 64px 90px 1fr', gap: '8px', color: 'var(--muted,#8b8b9c)' } }, [
+      el('span', { text: '集号' }), el('span', { text: '镜头' }), el('span', { text: '关键帧' }), el('span', { text: '视频' }), el('span', { text: '成片' }), el('span', { text: '阶段' }), el('span', { text: '操作' }),
+    ]),
+    ...eps.map((e) => el('div', { style: { display: 'grid', gridTemplateColumns: '90px 56px 64px 56px 64px 90px 1fr', gap: '8px', alignItems: 'center', borderTop: '1px solid var(--line,#2a2a36)', paddingTop: '3px' } }, [
+      el('span', { text: e.code }),
+      el('span', { text: String(e.shots) }),
+      el('span', { text: `${e.keyframes}/${e.shots}` }),
+      el('span', { text: `${e.videos}/${e.shots}` }),
+      el('span', { text: e.film ? '✓' : '—', title: e.film?.file || '' }),
+      el('span', { text: STAGE_TEXT[e.stage] || e.stage }),
+      el('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap' } }, [
+        el('button', { class: 'prod-btn', 'data-prod-action': 'ep-kf', 'data-code': e.code, disabled: e.stage === 'no-episode' ? 'true' : undefined }, ['出关键帧']),
+        el('button', { class: 'prod-btn', 'data-prod-action': 'ep-video', 'data-code': e.code, disabled: e.stage === 'no-episode' ? 'true' : undefined }, ['出视频']),
+        el('button', { class: 'prod-btn', 'data-prod-action': 'ep-assemble', 'data-code': e.code, disabled: e.stage === 'no-episode' ? 'true' : undefined }, ['合成']),
+        e.film ? el('a', { class: 'prod-btn', href: `/${String(e.film.file || '').replace(/^\/+/, '')}`, target: '_blank' }, ['▶ 看成片']) : null,
+      ]),
+    ])),
+  ]);
+}
+
+function renderOrderEpisodesPanel() {
+  return el('section', { class: 'prod-panel', 'aria-label': '订单生产进度' }, [
+    el('div', { class: 'prod-panel-head' }, [
+      el('div', { class: 'prod-panel-title', text: '订单生产进度' }),
+      el('div', { class: 'prod-panel-hint', text: state.episodes ? `${state.episodes.projectId || ''}` : '按集看真实进度' }),
+      el('button', { class: 'prod-btn', style: { marginLeft: 'auto' }, 'data-prod-action': 'order-sync' }, ['⟳ 同步进度']),
+      el('button', { class: 'prod-btn', 'data-prod-action': 'order-refresh' }, ['↻ 刷新']),
+    ]),
+    renderOrderEpisodesBody(),
+  ]);
+}
+
+async function syncOrder(runId) {
+  const api = ctxRef?.api;
+  if (!api || runId !== session || !state.selectedId) return;
+  try {
+    const r = await api.post(`/api/orders/${encodeURIComponent(state.selectedId)}/sync-progress`, {});
+    ctxRef?.toast?.(`已同步 ${r?.updated?.length || 0} 集进度`, 'ok');
+    await loadOrderEpisodes(runId);
+  } catch (error) {
+    ctxRef?.toast?.(`同步失败：${error?.message || error}`, 'err');
+  }
+}
+
+async function loadOrderEpisodes(runId) {
+  const api = ctxRef?.api;
+  if (!api || !state.selectedId || runId !== session) return;
+  state.episodesLoading = true; state.episodesError = ''; render();
+  try {
+    const payload = await api.get(`/api/orders/${encodeURIComponent(state.selectedId)}/episodes`);
+    if (runId !== session) return;
+    state.episodes = payload; state.episodesLoading = false;
+  } catch (error) {
+    if (runId !== session) return;
+    state.episodesLoading = false; state.episodesError = error?.message || String(error);
+  }
+  render();
+}
+
+async function episodeRender(action, code, runId) {
+  const api = ctxRef?.api;
+  if (!api || runId !== session || !code) return;
+  const order = state.orders.find((o) => o.id === state.selectedId) || {};
+  const scriptId = order.projectId || order.project_id || state.episodes?.projectId;
+  if (!scriptId) { ctxRef?.toast?.('订单没有关联剧本（projectId 为空）', 'err'); return; }
+  state.episodeBusy = `${action}:${code}`; render();
+  try {
+    let payload = { scriptId, code };
+    if (action === 'ep-kf') payload.overwrite = true;
+    if (action === 'ep-video') payload.overwrite = true;
+    if (action === 'ep-assemble') {
+      const fin = await api.get('/api/render/finish-status').catch(() => null);
+      payload.finish = fin?.finish || {};
+    }
+    const path = action === 'ep-kf' ? '/api/render/keyframes' : action === 'ep-video' ? '/api/render/videos' : '/api/render/assemble';
+    const r = await api.post(path, payload);
+    ctxRef?.toast?.(`已提交 ${code} ${action === 'ep-kf' ? '关键帧' : action === 'ep-video' ? '视频' : '合成'}：${r?.jobId || 'ok'}（${r?.total ?? ''} ${action === 'ep-kf' || action === 'ep-video' ? '镜' : '步'}）`, 'ok', 5000);
+    setTimeout(() => { if (runId === session) void loadOrderEpisodes(runId); }, 6000);
+  } catch (error) {
+    ctxRef?.toast?.(`提交失败：${error?.message || error}`, 'err', 6000);
+  } finally {
+    state.episodeBusy = ''; render();
+  }
 }
 
 function renderQuoteBody() {
@@ -904,12 +1004,14 @@ async function selectOrder(orderId, runId) {
   if (!order) return;
   const sequence = ++state.detailSeq;
   state.selectedId = orderId;
+  state.episodes = null; state.episodesError = '';
   state.quote = null; state.quoteError = '';
   state.summary = state.summaries.get(orderId) || null;
   state.summaryLoading = true;
   state.summaryError = '';
   state.costError = '';
   render();
+  void loadOrderEpisodes(runId);
 
   const [summaryResult, costResult] = await Promise.allSettled([
     fetchSummary(order, runId),
@@ -973,6 +1075,13 @@ function openCreateModal(runId) {
     step: '0.01',
     placeholder: '例如 120000',
   });
+  const episodesInput = el('input', {
+    class: 'prod-input',
+    name: 'episodes',
+    type: 'text',
+    placeholder: '例如 S01E001,S01E002（留空=整剧本）',
+    autocomplete: 'off',
+  });
   const errorBox = el('div', { class: 'prod-form-error', role: 'alert' });
   const submitButton = el('button', { class: 'prod-btn prod-btn-primary', type: 'button' }, ['创建订单']);
   const cancelButton = el('button', {
@@ -1006,7 +1115,11 @@ function openCreateModal(runId) {
     cancelButton.disabled = true;
     submitButton.textContent = '创建中…';
     try {
-      const payload = await ctx.api.post('/api/production/orders', { projectId, title, budgetLimit });
+      const codes = episodesInput.value.split(',').map((x) => x.trim()).filter(Boolean);
+      const payload = await ctx.api.post('/api/production/orders', {
+        projectId, title, budgetLimit,
+        episodes: codes.map((code) => ({ code, status: 'pending' })),
+      });
       if (runId !== session) return;
       const created = firstObject(payload?.order, payload?.data?.order)
         || (isObject(payload?.data) ? payload.data : null)
@@ -1047,6 +1160,11 @@ function openCreateModal(runId) {
       budgetInput,
       el('span', { class: 'prod-field-hint', text: '留空按 0 创建；创建后仍可查看实时花费与剩余预算。' }),
     ]),
+    el('label', { class: 'prod-field' }, [
+      el('span', { class: 'prod-field-label', text: '绑定集（逗号分隔）' }),
+      episodesInput,
+      el('span', { class: 'prod-field-hint', text: '填写后，本单的报价与生产进度按这些集统计。' }),
+    ]),
     errorBox,
   ]);
 
@@ -1070,6 +1188,9 @@ function onClick(event) {
   if (action === 'refresh') { void loadOrders(runId); return; }
   if (action === 'select') { void selectOrder(target.dataset.prodId, runId); return; }
   if (action === 'retry-summary' && state.selectedId) { void selectOrder(state.selectedId, runId); return; }
+  if (action === 'ep-kf' || action === 'ep-video' || action === 'ep-assemble') { void episodeRender(action, target.dataset.code, runId); return; }
+  if (action === 'order-refresh') { void loadOrderEpisodes(runId); return; }
+  if (action === 'order-sync') { void syncOrder(runId); return; }
   if (action === 'quote-calc') { void calcQuote(runId); return; }
   if (action === 'quote-export') { exportQuote(); return; }
   if (action === 'cost-sync') { void syncCost(runId); return; }
@@ -1091,6 +1212,7 @@ export function mount(root, ctx) {
   render();
   void loadOrders(runId);
   void loadCost(runId);
+  if (state.selectedId) void loadOrderEpisodes(runId);
 }
 
 export function unmount() {
