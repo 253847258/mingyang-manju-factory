@@ -752,7 +752,7 @@ async function buildDelivery(runId) {
     ctxRef?.toast?.('正在打包成片与报价单…', 'info', 3000);
     const r = await api.post(`/api/orders/${encodeURIComponent(state.selectedId)}/delivery/build`, { markup: Number(state.quoteMarkup) || 0 });
     const mb = (Number(r?.bytes) || 0) / 1048576;
-    ctxRef?.toast?.(`交付包已生成：${r?.films ?? 0} 部成片 · ${mb.toFixed(1)} MB${r?.missing?.length ? ` · ${r.missing.length} 集未合成` : ''}`, 'ok', 6000);
+    ctxRef?.toast?.(`交付包已生成：${r?.films ?? 0} 部成片 · ${mb.toFixed(1)} MB${r?.missing?.length ? ` · ${r.missing.length} 集未合成` : ''}${r?.excluded?.length ? ` · 拦截 ${r.excluded.length} 部占位产物` : ''}`, r?.excluded?.length ? 'warn' : 'ok', 7000);
     if (r?.url) window.open(r.url, '_blank');
   } catch (error) {
     ctxRef?.toast?.(`打包失败：${error?.message || error}`, 'err', 6000);

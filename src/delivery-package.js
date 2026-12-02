@@ -12,6 +12,7 @@ import { all, get } from './db.js';
 import { getOrder } from './production-order.js';
 import { quoteOrder, orderCodes } from './order-quote.js';
 import { orderEpisodes } from './order-console.js';
+import { qualityOfFilm } from './placeholder-guard.js';
 
 const ROOT = process.env.FACTORY_ROOT || process.cwd();
 const rel = (p) => (p ? p.replace(/^\/+/, '') : p);
@@ -21,7 +22,7 @@ function safe(s) {
 }
 
 /** 组装交付包（不打包，返回待打包清单）。 */
-export function planDelivery({ orderId, markup = 0 } = {}) {
+export function planDelivery({ orderId, markup = 0, allowPlaceholder = false } = {}) {
   const order = getOrder(orderId);
   if (!order) throw new Error(`订单不存在：${orderId}`);
   const view = orderEpisodes(orderId);
@@ -29,18 +30,23 @@ export function planDelivery({ orderId, markup = 0 } = {}) {
   let quote = null;
   try { quote = quoteOrder({ scriptId: order.project_id, codes, markup }); } catch { quote = null; }
 
-  const films = [];
+  const films = []; const excluded = [];
   for (const e of view.episodes) {
     if (!e.film || !e.film.file) continue;
+    const quality = qualityOfFilm({ filmId: e.film.id });
+    if (!quality.ok && !allowPlaceholder) {
+      excluded.push({ code: e.code, filmId: e.film.id, reasons: quality.reasons });
+      continue;
+    }
     const src = path.join(ROOT, rel(e.film.file));
-    films.push({ code: e.code, file: e.film.file, abs: src, exists: fs.existsSync(src), duration: e.film.duration, bytes: fs.existsSync(src) ? fs.statSync(src).size : 0, shots: e.shots });
+    films.push({ code: e.code, file: e.film.file, abs: src, exists: fs.existsSync(src), duration: e.film.duration, bytes: fs.existsSync(src) ? fs.statSync(src).size : 0, shots: e.shots, quality });
   }
-  return { ok: true, order: { id: order.id, title: order.title, projectId: order.project_id }, quote, episodes: view.episodes, films };
+  return { ok: true, order: { id: order.id, title: order.title, projectId: order.project_id }, quote, episodes: view.episodes, films, excluded };
 }
 
 /** 执行打包：生成 zip 并返回路径。 */
-export function buildDelivery({ orderId, markup = 0 } = {}) {
-  const plan = planDelivery({ orderId, markup });
+export function buildDelivery({ orderId, markup = 0, allowPlaceholder = false } = {}) {
+  const plan = planDelivery({ orderId, markup, allowPlaceholder });
   const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
   // 包内目录/文件名一律 ASCII：Windows 资源管理器解压不会因编码乱码（内容仍是中文）
   const dirName = `order-${safe(plan.order.id).replace(/[^A-Za-z0-9_-]/g, '')}-${stamp}`;
@@ -90,6 +96,10 @@ export function buildDelivery({ orderId, markup = 0 } = {}) {
     ...(plan.episodes.filter((e) => !e.film).map((e) => `- ${e.code}：未合成（阶段 ${e.stage}）`).length
       ? plan.episodes.filter((e) => !e.film).map((e) => `- ${e.code}：未合成（阶段 ${e.stage}）`)
       : ['- 无']),
+    '', '## 占位产物拦截', '',
+    ...((plan.excluded || []).length
+      ? plan.excluded.map((x) => `- ${x.code}（${x.filmId}）：${x.reasons.join('；')}`)
+      : ['- 无']),
   ].join('\n');
   fs.writeFileSync(path.join(pkgDir, 'MANIFEST.md'), manifest, 'utf8');
 
@@ -111,6 +121,7 @@ export function buildDelivery({ orderId, markup = 0 } = {}) {
     totalEpisodes: plan.episodes.length,
     includesQuote: Boolean(quoteFile),
     missing: plan.episodes.filter((e) => !e.film).map((e) => e.code),
+    excluded: plan.excluded || [],
     generatedAt: new Date().toISOString(),
   };
 }

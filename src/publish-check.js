@@ -9,6 +9,7 @@ import { spawnSync } from 'node:child_process';
 import { get, all } from './db.js';
 import { getOrder } from './production-order.js';
 import { orderEpisodes } from './order-console.js';
+import { qualityOfFilm } from './placeholder-guard.js';
 
 const ROOT = process.env.FACTORY_ROOT || process.cwd();
 
@@ -86,7 +87,11 @@ export function checkOrder({ orderId, platform = 'douyin' } = {}) {
   const items = [];
   for (const e of view.episodes) {
     if (!e.film?.file) { items.push({ code: e.code, ok: false, skipped: true, reason: '未合成', checks: [] }); continue; }
-    items.push({ code: e.code, ...checkOne(e.film.file, platform) });
+    const one = checkOne(e.film.file, platform);
+    const quality = e.film.id ? qualityOfFilm({ filmId: e.film.id }) : { ok: false, reasons: ['未知成片'] };
+    const real = { key: 'real', label: '真实产物（非占位）', pass: quality.ok, detail: quality.ok ? '真实后端' : (quality.reasons || []).join('；') };
+    const checks = [...(one.checks || []), real];
+    items.push({ code: e.code, ...one, checks, ok: one.ok && real.pass });
   }
   const done = items.filter((x) => !x.skipped);
   return {
@@ -106,7 +111,12 @@ export function checkFilm({ filmId, file, platform = 'douyin' } = {}) {
     f = row.file_path;
   }
   if (!f) throw new Error('需要 file 或 filmId');
-  return { ok: true, platform, ...checkOne(f, platform) };
+  const one = checkOne(f, platform);
+  if (!filmId) return { ok: true, platform, ...one };
+  const quality = qualityOfFilm({ filmId });
+  const real = { key: 'real', label: '真实产物（非占位）', pass: quality.ok, detail: quality.ok ? '真实后端' : (quality.reasons || []).join('；') };
+  const checks = [...(one.checks || []), real];
+  return { ok: true, platform, ...one, checks, ok: one.ok && real.pass };
 }
 
 /** 列出最近的成片（给界面挑）。 */
